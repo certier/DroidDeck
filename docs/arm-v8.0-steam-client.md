@@ -67,6 +67,25 @@ opt in to patching for testing, set `LSE_EMU_PATCH=1` explicitly. With a session
 the script also sets `LSE_EMU_LOG=$DD_DEBUG_DIR/lse_emu.log`, and `session.log` gets a line
 starting with `== cpu: no LSE atomics`.
 
+### DroidDeck-Bionic
+
+The Linux rootfs emulator above is linked against glibc and cannot be loaded by DroidDeck-Bionic's
+Android linker. Bionic Proton runs Wine from `/system/bin/linker64` outside the glibc guest, and
+`tools/bionic-runtime/tool/launch.sh` deliberately replaces the inherited `LD_PRELOAD` with its
+own Bionic preload list. Without a Bionic build, the Linux session can report that LSE emulation
+is active while Wine's ARM64 code still faults on instructions such as `SWPAL` in `wineusb.sys`.
+
+The Bionic runtime build now compiles the same emulator source with the Android NDK (API 30),
+`-march=armv8-a` and `-mno-outline-atomics`, then rejects the output if it contains LSE
+instructions. Bionic Wine loads this library first, before the other preload hooks. The launcher
+sets `LSE_EMU=1`, keeps instruction rewriting disabled (`LSE_EMU_PATCH=0`), and writes emulator
+statistics into `droiddeck-bionic.log`. On CPUs that already have LSE, the library checks
+`HWCAP_ATOMICS` and stays inactive.
+
+This closes the missing preload path for Bionic Wine. It does not by itself establish that every
+DXVK 2.x build is compatible with the device's Vulkan feature set, and FEX's own SIGILL-handler
+interaction still needs testing on hardware.
+
 The test APK targets SDK 34. To verify the expected `mprotect` restriction, run a controlled
 test executable containing a known-patchable, file-backed LSE instruction with
 `LSE_EMU_PATCH=1` under this APK configuration, and confirm `mprotect-failed` for that site.
@@ -133,10 +152,10 @@ On an ARMv8.0 phone or handheld (no `atomics` in `/proc/cpuinfo`):
 
 ## Still open
 
-- Games. Proton 11 arm64 and Valve's FEX build need the same treatment. The preload reaches
-  them when they inherit `LD_PRELOAD`, but pressure-vessel and static binaries can drop it,
-  and FEX installs its own signal handlers with raw syscalls. An ARMv8.0 Proton build like
-  Azkali's is the cleaner fix.
+- The glibc Proton path still needs separate validation: its preload reaches Wine/FEX only when
+  they inherit `LD_PRELOAD`, pressure-vessel and static binaries can drop it, and FEX installs
+  its own signal handlers with raw syscalls. The Bionic Wine preload is now built separately,
+  but its FEX child-process and real-game behavior still need device testing.
 - In #380 the session first died with SIGILL in the app's own `wl-compositor` thread, inside
   `turnip-sdk36/vulkan.ad08XX.so`, which is the A8xx driver build loaded on an Adreno 610.
   Picking the 6xx/7xx Turnip fixed it, and Auto picks that build once the driver release list
