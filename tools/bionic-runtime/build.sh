@@ -197,6 +197,7 @@ LSE_DISASSEMBLY=$("$TC/llvm-objdump" -d "$PACK/preload/liblse_emu.so")
 if grep -qE '[[:space:]]((ld|st)(add|clr|eor|set|smax|smin|umax|umin)|swp|cas)[a-z]*[[:space:]]' <<<"$LSE_DISASSEMBLY"; then
   echo "::error::Bionic liblse_emu.so itself contains LSE instructions"; exit 1
 fi
+"$CC" -O2 -Wall "$HERE/gstag.c" -o "$PACK/bin/gstag"
 "$STRIP" --strip-unneeded "$PACK/layer/"*.so "$PACK/preload/"*.so "$PACK/bin/gstag"
 
 echo "== every library a pack file needs must be in the pack or on Android"
