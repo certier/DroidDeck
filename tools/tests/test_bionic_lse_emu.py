@@ -17,6 +17,13 @@ class BionicLseEmulatorTest(unittest.TestCase):
         self.assertIn('Bionic liblse_emu.so itself contains LSE instructions', build)
         self.assertIn('"$CC" -O2 -Wall "$HERE/gstag.c" -o "$PACK/bin/gstag"', build)
 
+    def test_bionic_and_glibc_keep_the_native_lse_fast_path(self):
+        emulator = (ROOT / "tools/linuxfs/lse-emu/lse_emu.c").read_text()
+        glibc_tests = (ROOT / "tools/tests/test_lse_emu.py").read_text()
+        self.assertIn("getauxval(AT_HWCAP) & HWCAP_ATOMICS", emulator)
+        self.assertIn("return;                                             // CPU has real LSE", emulator)
+        self.assertIn("test_it_stays_off_on_a_cpu_with_lse", glibc_tests)
+
     def test_bionic_wine_preloads_the_emulator_before_other_hooks(self):
         launch = LAUNCH.read_text()
         self.assertIn('export LSE_EMU=1 LSE_EMU_PATCH=0 LSE_EMU_LOG=$LOG', launch)
