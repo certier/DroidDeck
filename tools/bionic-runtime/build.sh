@@ -194,7 +194,9 @@ echo "== ARMv8.0 LSE emulator for Bionic Wine/FEX"
   -pthread -Wl,-z,now,-z,max-page-size=16384 \
   -o "$PACK/preload/liblse_emu.so" "$ROOT/tools/linuxfs/lse-emu/lse_emu.c" -ldl
 LSE_DISASSEMBLY=$("$TC/llvm-objdump" -d "$PACK/preload/liblse_emu.so")
-if grep -qE "$CC" -O2 -Wall "$HERE/gstag.c" -o "$PACK/bin/gstag"
+if grep -qE '[[:space:]]((ld|st)(add|clr|eor|set|smax|smin|umax|umin)|swp|cas)[a-z]*[[:space:]]' <<<"$LSE_DISASSEMBLY"; then
+  echo "::error::Bionic liblse_emu.so itself contains LSE instructions"; exit 1
+fi
 "$STRIP" --strip-unneeded "$PACK/layer/"*.so "$PACK/preload/"*.so "$PACK/bin/gstag"
 
 echo "== every library a pack file needs must be in the pack or on Android"
@@ -284,9 +286,6 @@ PY
 tar -C "$WORK/tool" -cf - "$NAME" | xz -T0 -6 > "$OUT/$NAME-aarch64.tar.xz"
 (cd "$OUT" && sha512sum "$NAME-aarch64.tar.xz" > "$NAME-aarch64.sha512sum")
 du -sh "$T" "$OUT/$NAME-aarch64.tar.xz"
-\\t((ld|st)(add|clr|eor|set|smax|smin|umax|umin)|swp|cas)[a-z]*\\t' <<<"$LSE_DISASSEMBLY"; then
-  echo "::error::Bionic liblse_emu.so itself contains LSE instructions"; exit 1
-fi
 "$CC" -O2 -Wall "$HERE/gstag.c" -o "$PACK/bin/gstag"
 "$STRIP" --strip-unneeded "$PACK/layer/"*.so "$PACK/preload/"*.so "$PACK/bin/gstag"
 
