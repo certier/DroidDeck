@@ -15,6 +15,7 @@ class BionicLseEmulatorTest(unittest.TestCase):
         self.assertIn('"$PACK/preload/liblse_emu.so"', build)
         self.assertIn('"$TC/llvm-objdump" -d "$PACK/preload/liblse_emu.so"', build)
         self.assertIn('Bionic liblse_emu.so itself contains LSE instructions', build)
+        self.assertIn('"$CC" -O2 -Wall "$HERE/gstag.c" -o "$PACK/bin/gstag"', build)
 
     def test_bionic_wine_preloads_the_emulator_before_other_hooks(self):
         launch = LAUNCH.read_text()
