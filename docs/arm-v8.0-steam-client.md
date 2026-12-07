@@ -82,6 +82,13 @@ sets `LSE_EMU=1`, keeps instruction rewriting disabled (`LSE_EMU_PATCH=0`), and 
 statistics into `droiddeck-bionic.log`. On CPUs that already have LSE, the library checks
 `HWCAP_ATOMICS` and stays inactive.
 
+Native LSE is preserved in both runtimes. On a CPU advertising `HWCAP_ATOMICS`, the emulator's
+early resolver and constructor disable the SIGILL handler, so the original LSE instructions execute
+directly on the CPU. The glibc session only injects its preload on CPUs without the `atomics`
+feature; Bionic always includes its Bionic-linked copy in Wine's preload list, but that copy becomes
+inert on LSE-capable CPUs. The shared decoder therefore provides one ARMv8.0 fallback while keeping
+the native LSE fast path on ARMv8.1+ hardware.
+
 This closes the missing preload path for Bionic Wine. It does not by itself establish that every
 DXVK 2.x build is compatible with the device's Vulkan feature set, and FEX's own SIGILL-handler
 interaction still needs testing on hardware.
