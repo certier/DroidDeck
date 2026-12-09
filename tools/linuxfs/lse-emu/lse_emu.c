@@ -611,6 +611,13 @@ static void unlock(void)  { __atomic_store_n(&plock, 0, __ATOMIC_RELEASE); }
 
 // Overwrite one instruction word with a branch (single aligned release store), then flush the icache.
 static int patch_word(uintptr_t pc, uint32_t v) {
+#ifdef LSE_EMU_TEST_DENY_MPROTECT
+    /* Test-only build seam: model mprotect returning EPERM, without a new
+       runtime environment variable or a QEMU seccomp dependency. */
+    (void)pc;
+    (void)v;
+    return -1;
+#endif
     size_t page_size = kernel_page_size ? kernel_page_size : 4096;
     uintptr_t page = pc & ~((uintptr_t)page_size - 1);
     if (sc(SYS_mprotect, page, page_size, PROT_READ | PROT_WRITE | PROT_EXEC, 0, 0, 0)) return -1;
