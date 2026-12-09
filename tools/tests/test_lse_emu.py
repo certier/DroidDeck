@@ -42,7 +42,7 @@ class LseEmuTest(unittest.TestCase):
                         str(Path(__file__).with_name("lse_emu_seccomp_runner.c")), "-ldl",
                         "-o", str(cls.seccomp_runner)], check=True)
         cls.seccomp_instruction = out / "liblse-seccomp-instruction.so"
-        subprocess.run(["aarch64-linux-gnu-gcc", "-shared", "-fPIC", "-O1", "-march=armv8.1-a",
+        subprocess.run(["aarch64-linux-gnu-gcc", "-shared", "-fPIC", "-O1", "-march=armv8.3-a",
                         "-Wall", "-Wextra", "-Werror",
                         str(Path(__file__).with_name("lse_emu_seccomp_instruction.c")),
                         "-o", str(cls.seccomp_instruction)], check=True)
@@ -143,7 +143,7 @@ class LseEmuTest(unittest.TestCase):
         )
         self.assertNotRegex(result.stderr, r"unhandled pc=.*insn=0x(?!0000000000000000(?:\n|$))[0-9a-f]{16}")
 
-    def test_inherited_seccomp_keeps_patching_off_but_traps_work(self):
+    def test_mprotect_denial_falls_back_to_trap_emulation(self):
         for cpu in NO_LSE_CPUS:
             with self.subTest(cpu=cpu):
                 log = Path(self.tmp.name) / f"seccomp-{cpu}.log"
@@ -154,12 +154,12 @@ class LseEmuTest(unittest.TestCase):
                     program_args=[str(self.library), str(self.seccomp_instruction)],
                 )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertIn("seccomp trap-only ok", result.stdout)
-                self.assertRegex(result.stderr, r"traps=[1-9]\d* patched=0 ")
+                self.assertIn("seccomp mprotect-denied fallback ok", result.stdout)
+                self.assertRegex(result.stderr, r"traps=[1-9]\\d* patched=0 failed=[1-9]\\d*")
                 self.assertTrue(log.is_file(), "seccomp test did not create the emulator log")
                 contents = log.read_text()
-                self.assertIn("start patch=0", contents)
-                self.assertIn("no-patch", contents)
+                self.assertIn("start patch=1", contents)
+                self.assertIn("mprotect-failed", contents)
                 self.assertNotIn("patched pc=", contents)
 
     def test_patching_runs_every_form_on_armv8_0_cpus(self):
