@@ -195,8 +195,9 @@ LSE_EMU_SO="$PACK/preload/liblse_emu.so"
   -march=armv8-a -mno-outline-atomics -pthread -Wl,-z,now \
   "$ROOT/tools/linuxfs/lse-emu/lse_emu.c" -ldl -o "$LSE_EMU_SO"
 "$STRIP" --strip-unneeded "$LSE_EMU_SO"
-"$READELF" -h "$LSE_EMU_SO" | grep -q "Machine:.*AArch64"
-if "$OBJDUMP" -d "$LSE_EMU_SO" | grep -Eiq '\\b(casp?|swp|ld(add|clr|eor|set|smax|smin|umax|umin)|st(add|clr|eor|set|smax|smin|umax|umin))[a-z0-9]*\\b'; then
+ELF_HEADER=$("$READELF" -h "$LSE_EMU_SO")
+grep -q "Machine:.*AArch64" <<<"$ELF_HEADER"
+if "$OBJDUMP" -d "$LSE_EMU_SO" | grep -Eiq '[[:space:]](casp?|swp|ld(add|clr|eor|set|smax|smin|umax|umin)|st(add|clr|eor|set|smax|smin|umax|umin))[a-z0-9]*[[:space:]]'; then
   echo "::error::Bionic liblse_emu.so contains LSE instructions" >&2
   exit 1
 fi
