@@ -117,7 +117,7 @@ class LseEmuTest(unittest.TestCase):
                              "LSE_EMU_STATS=1", f"LSE_EMU_LOG={log}", threads=threads)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("lse ok", result.stdout)
-                self.assertRegex(result.stderr, r"traps=[1-9]\d* patched=0 failed=[1-9]\d*")
+        self.assertRegex(result.stderr, r"patched=[1-9]\d* failed=0",
                          f"{result.stderr}\nLSE log:\n{log.read_text() if log.is_file() else '<missing>'}")
         self.assertTrue(log.is_file(), "patch log was not created")
         instructions = [
@@ -155,7 +155,7 @@ class LseEmuTest(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn("seccomp mprotect-denied fallback ok", result.stdout)
-                self.assertRegex(result.stderr, r"traps=[1-9]\\d* patched=0 failed=[1-9]\\d*")
+                self.assertRegex(result.stderr, r"traps=[1-9]\d* patched=0 failed=[1-9]\d*")
                 self.assertTrue(log.is_file(), "seccomp test did not create the emulator log")
                 contents = log.read_text()
                 self.assertIn("start patch=1", contents)
