@@ -110,9 +110,10 @@ reported `SWPAL`, still use the SIGILL emulation path. An ordinary `mprotect` de
 logged as `mprotect-failed` and the instruction remains on the trap path. A seccomp policy
 that kills the process rather than returning an error cannot be recovered by that fallback.
 An executable-arena allocation refusal likewise leaves the instruction on the trap path.
-These behaviors are covered by QEMU tests for Cortex-A53 and Cortex-A57 and a test seccomp
-filter that returns EPERM for RWX `mprotect`; they do not emulate Android's SELinux policy,
-KGSL, Wine's complete signal behavior, or Android 16's actual memory policy.
+These behaviors are covered by QEMU tests for Cortex-A53 and Cortex-A57. A separate test-only
+compile-time seam makes `patch_word()` return an error so the fallback path can be exercised;
+it does not install a seccomp filter or emulate Android's SELinux policy, KGSL, Wine's complete
+signal behavior, or Android 16's actual memory policy.
 
 **Not yet verified on device:** that the Bionic preload is loaded in every relevant Wine
 process (`wineserver`, `services.exe`, `winedevice.exe`, the game host), that Wine's signal
