@@ -155,7 +155,7 @@ class LseEmuTest(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn("seccomp trap-only ok", result.stdout)
-                self.assertRegex(result.stderr, r"traps=[1-9]\\d* patched=0 ")
+                self.assertRegex(result.stderr, r"traps=[1-9]\d* patched=0 ")
                 self.assertTrue(log.is_file(), "seccomp test did not create the emulator log")
                 contents = log.read_text()
                 self.assertIn("start patch=0", contents)
