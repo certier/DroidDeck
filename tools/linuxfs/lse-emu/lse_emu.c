@@ -28,6 +28,9 @@
 #ifndef MAP_FIXED_NOREPLACE
 #define MAP_FIXED_NOREPLACE 0x100000
 #endif
+#ifndef PR_GET_SECCOMP
+#define PR_GET_SECCOMP 21
+#endif
 
 /* ======================= raw syscalls (no PLT in handler) ================= */
 
@@ -1140,6 +1143,12 @@ __attribute__((constructor)) static void init(void) {
     sigemptyset(&sa.sa_mask);
     if (real_sigaction(SIGILL, &sa, NULL) == 0) active = 1;
     else if (!active) return;
+
+    /* An inherited seccomp filter can reject mmap/mprotect or kill the process.
+       Treat an unavailable PR_GET_SECCOMP query conservatively and keep traps. */
+    long inherited_seccomp = sc(SYS_prctl, PR_GET_SECCOMP, 0, 0, 0, 0, 0);
+    if (inherited_seccomp != 0)
+        __atomic_store_n(&seccomp_filter_installed, 1, __ATOMIC_RELEASE);
 
     const char *p = getenv("LSE_EMU_PATCH");
     stats = getenv("LSE_EMU_STATS") != NULL;
