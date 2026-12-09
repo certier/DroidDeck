@@ -84,7 +84,7 @@ class LseEmuTest(unittest.TestCase):
                 result = self.run_on(cpu, f"LD_PRELOAD={self.library}", "LSE_EMU=1", "LSE_EMU_STATS=1")
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn("lse ok", result.stdout)
-                self.assertRegex(result.stderr, r"traps=[1-9]\d* patched=0 ")
+        self.assertRegex(result.stderr, r"patched=[1-9]\d* failed=0",
 
     def test_concurrent_sigill_registrations_keep_recycled_snapshots_coherent(self):
         for cpu in NO_LSE_CPUS:
