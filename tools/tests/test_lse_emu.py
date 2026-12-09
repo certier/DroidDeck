@@ -37,6 +37,15 @@ class LseEmuTest(unittest.TestCase):
         subprocess.run(["aarch64-linux-gnu-gcc", "-O1", "-Wall", "-Wextra", "-Werror",
                         str(Path(__file__).with_name("lse_emu_early_main.c")), "-L", str(out),
                         "-Wl,--no-as-needed", "-llse_emu_early", "-Wl,-rpath,$ORIGIN", "-o", str(cls.early_program)], check=True)
+        cls.seccomp_runner = out / "lse-seccomp-runner"
+        subprocess.run(["aarch64-linux-gnu-gcc", "-O1", "-march=armv8-a", "-Wall", "-Wextra", "-Werror",
+                        str(Path(__file__).with_name("lse_emu_seccomp_runner.c")), "-ldl",
+                        "-o", str(cls.seccomp_runner)], check=True)
+        cls.seccomp_instruction = out / "liblse-seccomp-instruction.so"
+        subprocess.run(["aarch64-linux-gnu-gcc", "-shared", "-fPIC", "-O1", "-march=armv8.1-a",
+                        "-Wall", "-Wextra", "-Werror",
+                        str(Path(__file__).with_name("lse_emu_seccomp_instruction.c")),
+                        "-o", str(cls.seccomp_instruction)], check=True)
 
     @classmethod
     def tearDownClass(cls):
@@ -133,6 +142,25 @@ class LseEmuTest(unittest.TestCase):
             "min/max must remain on the stack-safe trap path",
         )
         self.assertNotRegex(result.stderr, r"unhandled pc=.*insn=0x(?!0000000000000000(?:\n|$))[0-9a-f]{16}")
+
+    def test_inherited_seccomp_keeps_patching_off_but_traps_work(self):
+        for cpu in NO_LSE_CPUS:
+            with self.subTest(cpu=cpu):
+                log = Path(self.tmp.name) / f"seccomp-{cpu}.log"
+                log.unlink(missing_ok=True)
+                result = self.run_on(
+                    cpu, "LSE_EMU=1", "LSE_EMU_PATCH=1", "LSE_EMU_STATS=1", f"LSE_EMU_LOG={log}",
+                    program=self.seccomp_runner,
+                    program_args=[str(self.library), str(self.seccomp_instruction)],
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("seccomp trap-only ok", result.stdout)
+                self.assertRegex(result.stderr, r"traps=[1-9]\\d* patched=0 ")
+                self.assertTrue(log.is_file(), "seccomp test did not create the emulator log")
+                contents = log.read_text()
+                self.assertIn("start patch=0", contents)
+                self.assertIn("no-patch", contents)
+                self.assertNotIn("patched pc=", contents)
 
     def test_patching_runs_every_form_on_armv8_0_cpus(self):
         for cpu in NO_LSE_CPUS:
