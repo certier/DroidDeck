@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'tools/linuxfs/lse-emu/**'
+      - 'tools/bionic-runtime/check_armv8_a.py'
       - 'tools/tests/lse_emu*'
       - 'tools/tests/test_lse_emu.py'
       - '.github/workflows/lse-emu.yml'
