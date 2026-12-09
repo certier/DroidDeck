@@ -122,6 +122,66 @@ seccomp/SELinux policy returns a recoverable error rather than killing the proce
 test's `lse_emu.log` must show separate `start` records with `exe=` values for the
 processes that execute native ARM64 code. A record only for `libddexec.so` is not sufficient.
 
+## Steam UI and graphics findings (read-only; no defaults changed)
+
+### Steam UI / CEF
+
+`droiddeck-session` defaults to the native `steamrtarm64/steam` client
+(`steam_x64=0`, lines 863-890). Setting the existing
+`DD_STEAM_CLIENT_ARCH=x86_64` selects `droiddeck-steam-x64` (x86-64 Steam under
+FEX); the session's final argument log explicitly labels this path as
+`x86-64 client under FEX` (lines 1828 and nearby). The device's actual selection is
+**UNVERIFIED** until its current `session.log` and process command lines are inspected.
+The default source path is native ARM64, so the reported `winedevice.exe` failure alone
+does not establish which Steam client architecture was active.
+
+The current Adreno-oriented CEF default is GPU compositing with ANGLE/Vulkan:
+`-cef-force-gpu -cef-use-gl=angle -cef-use-angle=vulkan` (lines 1700-1704,
+1760-1763). `DD_STEAM_SOFT_COMPOSITING=1` adds
+`-cef-disable-gpu-compositing`; it does not necessarily disable GPU rasterization.
+The separate `DD_VKBRIDGE` branch may set `-cef-disable-gpu` and
+`-cef-disable-gpu-compositing`, based on its own RAM rule (lines 1769-1787).
+These argument strings exist in DroidDeck's launcher source; whether the Steam build
+bundled on this device recognizes every switch, and which process is actually compositing,
+are **UNVERIFIED** without Steam's CEF log or `chrome://gpu`. No CEF setting was changed.
+
+The session has existing memory-pressure collection in `droiddeck-session`:
+`MemTotal`, `MemAvailable`, swap/zram, `/proc/pressure/memory`,
+`/proc/vmstat`, and selected process RSS (roughly lines 1080-1198). This is not
+frame-time instrumentation and is not a measurement of the user's Steam UI stall. The
+reported 1.4 GB free at one capture is a snapshot, not proof of sustained memory pressure.
+There is no new frame-time/RAM/LSE sampling code in this branch; adding it before P1 is
+device-verified would mix diagnosis with a still-uncertain runtime change.
+
+**Cheapest P3 verification after P1:** collect one default Steam session and one
+session explicitly using the existing `DD_STEAM_CLIENT_ARCH=x86_64` game/session
+environment setting, without changing CEF settings. Record Steam and `steamwebhelper`
+`/proc/<pid>/cmdline`, each matching process's `/proc/<pid>/maps` entries for
+`liblse_emu.so`, and the per-process `start` / `exit` / `traps=` /
+`patched=` / `failed=` records in `lse_emu.log`. Compare UI navigation latency,
+`MemAvailable`, process RSS, and whether the renderer/GPU process restarts. This
+distinguishes native ARM64 Steam from x86-64 Steam under FEX before any CEF or scheduling
+tuning is proposed. A lightweight frame-time metric can then be added with an A/B
+baseline if the data still points to UI rendering rather than LSE or memory pressure.
+
+### SM6115 / Adreno 610
+
+No Adreno 610-specific defaults, driver selections, DXVK/VKD3D version restrictions, or
+fallback changes are made here. The user's log establishes the KGSL model as
+`Adreno610v1`, but the current session's Turnip device/driver version and a minimal
+Vulkan feature/extension query have not been captured in this work. The 2026 issue reports
+for Adreno 610 include different SoCs, driver variants, and in at least one case an
+incorrect A8xx driver selection; those are not enough evidence to transfer a driver or
+DXVK policy to SM6115.
+
+**Cheapest P4 verification after P1:** capture the actual Vulkan physical-device
+properties, extensions, and queried Vulkan 1.2/1.3 feature structs from the same Bionic
+Turnip library used by the game, using a minimal query that does not request
+`VK_KHR_display`. Then run a controlled D3D11 title with DXVK logging enabled and verify
+the log names DXVK and records device/feature initialization. A DXVK failure before its
+initialization is not a DXVK-version result. Keep existing versions selectable and do not
+change the current default until those measurements exist.
+
 ### Build-time alternative (not shipped)
 
 The current DroidDeck Bionic pack builder downloads pinned prebuilt Proton and FEX WCPs; it
