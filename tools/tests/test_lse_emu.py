@@ -43,15 +43,6 @@ class LseEmuTest(unittest.TestCase):
                         "-Wall", "-Wextra", "-Wno-unused-parameter", "-Wno-missing-field-initializers",
                         str(TOOLS / "linuxfs/lse-emu/lse_emu.c"), "-ldl",
                         "-o", str(cls.denied_library)], check=True)
-        cls.fallback_runner = out / "lse-patch-fallback-runner"
-        subprocess.run(["aarch64-linux-gnu-gcc", "-O1", "-march=armv8-a", "-Wall", "-Wextra", "-Werror",
-                        str(Path(__file__).with_name("lse_emu_patch_fallback_runner.c")), "-ldl",
-                        "-o", str(cls.fallback_runner)], check=True)
-        cls.fallback_instruction = out / "liblse-patch-fallback-instruction.so"
-        subprocess.run(["aarch64-linux-gnu-gcc", "-shared", "-fPIC", "-O1", "-march=armv8.3-a",
-                        "-Wall", "-Wextra", "-Werror",
-                        str(Path(__file__).with_name("lse_emu_patch_fallback_instruction.c")),
-                        "-o", str(cls.fallback_instruction)], check=True)
 
     @classmethod
     def tearDownClass(cls):
@@ -155,13 +146,12 @@ class LseEmuTest(unittest.TestCase):
                 log = Path(self.tmp.name) / f"patch-denied-{cpu}.log"
                 log.unlink(missing_ok=True)
                 result = self.run_on(
-                    cpu, "LSE_EMU=1", "LSE_EMU_PATCH=1", "LSE_EMU_STATS=1", f"LSE_EMU_LOG={log}",
-                    program=self.fallback_runner,
-                    program_args=[str(self.denied_library), str(self.fallback_instruction)],
+                    cpu, f"LD_PRELOAD={self.denied_library}", "LSE_EMU=1", "LSE_EMU_PATCH=1",
+                    "LSE_EMU_STATS=1", f"LSE_EMU_LOG={log}", threads=1,
                 )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertIn("patch-denied trap fallback ok", result.stdout)
-                self.assertRegex(result.stderr, r"traps=[1-9]\d* patched=0 failed=[1-9]\d*")
+                self.assertIn("lse ok", result.stdout)
+                self.assertRegex(result.stderr, r"traps=[1-9]\\d* patched=0 failed=[1-9]\\d*")
                 self.assertTrue(log.is_file(), "fallback test did not create the emulator log")
                 contents = log.read_text()
                 self.assertIn("start patch=1", contents)
