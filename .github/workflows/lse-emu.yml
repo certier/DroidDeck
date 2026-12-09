@@ -24,8 +24,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install ARM64 cross compiler and QEMU user emulator
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends \
+          bash tools/ci/install-ubuntu-packages.sh \
             gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu \
             libc6-dev-arm64-cross qemu-user
       - name: Run Cortex-A53 and Cortex-A57 LSE regression tests
