@@ -4,7 +4,7 @@
 
 - Add a Bionic NDK build of LSE-Emu to the versioned DroidDeck-Bionic runtime pack.
 - Gate the Bionic preload and its `LSE_EMU*` defaults on the absence of the CPU `atomics` feature; preserve user overrides through the existing shared/per-game environment configuration.
-- Add an AArch64 ELF/PE LSE-instruction scanner and QEMU regression coverage for Cortex-A53 and Cortex-A57, including a seccomp rule that denies RWX `mprotect`.
+- Add an AArch64 ELF/PE LSE-instruction scanner and QEMU regression coverage for Cortex-A53 and Cortex-A57, including a test-only simulated patch-syscall failure to verify trap fallback.
 - Record SM6115 / Snapdragon 662 with Adreno 610v1 as experimental, not yet device-validated.
 
 ## Not claimed by this development update
