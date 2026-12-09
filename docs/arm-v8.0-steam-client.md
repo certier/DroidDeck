@@ -115,6 +115,35 @@ compile-time seam makes `patch_word()` return an error so the fallback path can 
 it does not install a seccomp filter or emulate Android's SELinux policy, KGSL, Wine's complete
 signal behavior, or Android 16's actual memory policy.
 
+### Binary audit of the generated Bionic tool
+
+The CI-built artifact `DroidDeck-Bionic-14.1-r25-aarch64.tar.xz` (build workflow
+commit `1c98bab407a129616a64b14b5f324c929e1587f3`) was unpacked and disassembled with
+`llvm-objdump -d`. The targeted sample produced these findings:
+
+- `files/lib/wine/aarch64-unix/ntdll.so`: 6 LSE atomic instructions, including
+  `CASAL`, `SWPAL`, `LDADDAL`, and `LDSET`. The `SWPAL x0, x0, [x1]` is at
+  disassembly offset `0x1b647c`.
+- `files/lib/wine/aarch64-unix/winebus.so`: 3 LSE instructions
+  (`LDADDAL`, `LDCLRAL`, `LDSETAL`).
+- `files/runtime/fex/aarch64-windows/libwow64fex.dll`: 305 LSE mnemonic hits.
+- `files/runtime/fex/aarch64-windows/libarm64ecfex.dll`: 305 LSE mnemonic hits.
+- In the same targeted scan, `wine-preloader`, `winevulkan.so`, and the two small
+  FEX UnixLib stubs had zero hits.
+
+This **confirms H1 for at least the Wine ntdll/winebus native libraries and FEX ARM64EC
+Windows DLLs in this generated WCP**. It also means a runtime emulator must be present in
+native Wine processes, not only the x86-64 game process. This was a targeted audit, not
+a scan of every one of the 835 AArch64 files in the archive; the new
+`check_armv8_a.py` remains the required gate for a future source-built baseline WCP.
+
+The archive did not contain a file named `wineusb.sys` at the inspected WCP paths.
+Therefore the device-log `wineusb.sys+0x113fc` site cannot be matched to this archive's
+module by file hash or instruction offset. The device may have generated or loaded a
+different Wine module/build; the attached original log/zip was not available for this
+turn's binary comparison. The user-provided `SWPAL x8, x8, [x9]` observation remains
+accepted as runtime evidence, but this particular module identity is **UNVERIFIED**.
+
 **Not yet verified on device:** that the Bionic preload is loaded in every relevant Wine
 process (`wineserver`, `services.exe`, `winedevice.exe`, the game host), that Wine's signal
 setup and any FEX signal handling coexist with the emulator, and that Android's actual
