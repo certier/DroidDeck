@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Install an allow-all seccomp filter before dlopening LSE-Emu. The emulator
-// must detect the inherited filter and leave patching disabled, while still
-// trapping and emulating an LSE instruction in the subsequently loaded DSO.
+// Install a seccomp filter before dlopening LSE-Emu. RWX mprotect receives
+// EPERM; the emulator must fall back to SIGILL emulation for the test DSO.
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
 #include <linux/filter.h>
 #include <linux/seccomp.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/mman.h>
 #include <sys/prctl.h>
+#include <sys/syscall.h>
 
 typedef uint64_t (*lse_add_fn)(uint64_t *, uint64_t);
 
@@ -25,7 +27,15 @@ int main(int argc, char **argv) {
         return 2;
     }
 
+    /* Deny only RWX mprotect requests with EPERM. This models a filter
+       that refuses code-page patching but permits ordinary linker mprotects. */
     struct sock_filter filter[] = {
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_mprotect, 0, 4),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[2])),
+        BPF_STMT(BPF_ALU | BPF_AND | BPF_K, PROT_WRITE | PROT_EXEC),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, PROT_WRITE | PROT_EXEC, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | (EPERM & SECCOMP_RET_DATA)),
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
     };
     struct sock_fprog program = {
@@ -67,6 +77,6 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    puts("seccomp trap-only ok");
+    puts("seccomp mprotect-denied fallback ok");
     return 0;
 }
