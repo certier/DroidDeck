@@ -41,6 +41,8 @@ DroidDeck brings the SteamOS experience to Android: Steam Gaming Mode, full Linu
 3. Install the [APK](https://github.com/Droid-Deck/DroidDeck/releases/download/0.8.0/DroidDeck-0.8.0.apk), install the Linux runtime, press **Play** and sign in to Steam.
 4. On Android 14 and newer, turn on **Disable child process restrictions** in Developer options. On Android 12 and 13, Steam's first launch shows a **Fix it for me** button that walks you through it.
 
+**SM6115 / Snapdragon 662 / Adreno 610v1:** experimental bring-up only. The `armv8.0-support` development branch adds a Bionic LSE-emulation path; Steam, Wine/Proton, DELTARUNE, Turnip, DXVK and VKD3D-Proton are not yet validated on this device. See [the ARMv8.0 support notes](docs/arm-v8.0-steam-client.md).
+
 Smart glasses setup is in the [support matrix](docs/smart-glasses-support.md). Release notes are in [docs/releases](docs/releases).
 
 Help, Preview builds and device reports are on [Discord](https://discord.gg/JRGAvawjsm). For bugs, post in **#bug-reports** with the zip from **Share logs**.
