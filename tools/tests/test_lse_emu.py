@@ -37,15 +37,21 @@ class LseEmuTest(unittest.TestCase):
         subprocess.run(["aarch64-linux-gnu-gcc", "-O1", "-Wall", "-Wextra", "-Werror",
                         str(Path(__file__).with_name("lse_emu_early_main.c")), "-L", str(out),
                         "-Wl,--no-as-needed", "-llse_emu_early", "-Wl,-rpath,$ORIGIN", "-o", str(cls.early_program)], check=True)
-        cls.seccomp_runner = out / "lse-seccomp-runner"
+        cls.denied_library = out / "liblse_emu_mprotect_denied.so"
+        subprocess.run(["aarch64-linux-gnu-gcc", "-shared", "-fPIC", "-O2", "-march=armv8-a",
+                        "-mno-outline-atomics", "-pthread", "-DLSE_EMU_TEST_DENY_MPROTECT=1",
+                        "-Wall", "-Wextra", "-Wno-unused-parameter", "-Wno-missing-field-initializers",
+                        str(TOOLS / "linuxfs/lse-emu/lse_emu.c"), "-ldl",
+                        "-o", str(cls.denied_library)], check=True)
+        cls.fallback_runner = out / "lse-patch-fallback-runner"
         subprocess.run(["aarch64-linux-gnu-gcc", "-O1", "-march=armv8-a", "-Wall", "-Wextra", "-Werror",
-                        str(Path(__file__).with_name("lse_emu_seccomp_runner.c")), "-ldl",
-                        "-o", str(cls.seccomp_runner)], check=True)
-        cls.seccomp_instruction = out / "liblse-seccomp-instruction.so"
+                        str(Path(__file__).with_name("lse_emu_patch_fallback_runner.c")), "-ldl",
+                        "-o", str(cls.fallback_runner)], check=True)
+        cls.fallback_instruction = out / "liblse-patch-fallback-instruction.so"
         subprocess.run(["aarch64-linux-gnu-gcc", "-shared", "-fPIC", "-O1", "-march=armv8.3-a",
                         "-Wall", "-Wextra", "-Werror",
-                        str(Path(__file__).with_name("lse_emu_seccomp_instruction.c")),
-                        "-o", str(cls.seccomp_instruction)], check=True)
+                        str(Path(__file__).with_name("lse_emu_patch_fallback_instruction.c")),
+                        "-o", str(cls.fallback_instruction)], check=True)
 
     @classmethod
     def tearDownClass(cls):
@@ -143,20 +149,20 @@ class LseEmuTest(unittest.TestCase):
         )
         self.assertNotRegex(result.stderr, r"unhandled pc=.*insn=0x(?!0000000000000000(?:\n|$))[0-9a-f]{16}")
 
-    def test_mprotect_denial_falls_back_to_trap_emulation(self):
+    def test_patch_syscall_error_falls_back_to_trap_emulation(self):
         for cpu in NO_LSE_CPUS:
             with self.subTest(cpu=cpu):
-                log = Path(self.tmp.name) / f"seccomp-{cpu}.log"
+                log = Path(self.tmp.name) / f"patch-denied-{cpu}.log"
                 log.unlink(missing_ok=True)
                 result = self.run_on(
                     cpu, "LSE_EMU=1", "LSE_EMU_PATCH=1", "LSE_EMU_STATS=1", f"LSE_EMU_LOG={log}",
-                    program=self.seccomp_runner,
-                    program_args=[str(self.library), str(self.seccomp_instruction)],
+                    program=self.fallback_runner,
+                    program_args=[str(self.denied_library), str(self.fallback_instruction)],
                 )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertIn("seccomp mprotect-denied fallback ok", result.stdout)
-                self.assertRegex(result.stderr, r"traps=[1-9]\d* patched=0 failed=[1-9]\d*")
-                self.assertTrue(log.is_file(), "seccomp test did not create the emulator log")
+                self.assertIn("patch-denied trap fallback ok", result.stdout)
+                self.assertRegex(result.stderr, r"traps=[1-9]\\d* patched=0 failed=[1-9]\\d*")
+                self.assertTrue(log.is_file(), "fallback test did not create the emulator log")
                 contents = log.read_text()
                 self.assertIn("start patch=1", contents)
                 self.assertIn("mprotect-failed", contents)
