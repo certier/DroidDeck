@@ -72,6 +72,87 @@ test executable containing a known-patchable, file-backed LSE instruction with
 `LSE_EMU_PATCH=1` under this APK configuration, and confirm `mprotect-failed` for that site.
 A normal Steam run alone cannot establish the restriction.
 
+## Bionic Proton runtime path (development branch)
+
+The glibc-rootfs preload above does not automatically reach the Bionic Proton tool. The Bionic
+tool starts its ARM64 Wine loader and wineserver with Android's
+`/system/bin/linker64` and a separate runtime `LD_PRELOAD` list
+(`tools/bionic-runtime/tool/launch.sh`). The earlier list contained
+`libexecshim.so`, `libnotag.so`, `libfakeinput.so` and `libsteamshm.so`, but
+not LSE-Emu. A preload staged into the glibc rootfs is therefore not evidence that Bionic
+Wine loaded it.
+
+The `armv8.0-support` branch adds a separate Bionic build and launch path:
+
+- `tools/bionic-runtime/build.sh` builds
+  `files/runtime/preload/liblse_emu.so` using the Android NDK API 30 compiler,
+  `-march=armv8-a -mno-outline-atomics`, and an AArch64 objdump check before packaging.
+  The same runtime pack is included in a new versioned `DroidDeck-Bionic-*-Proton`
+  compatibility-tool archive; existing versions are not overwritten.
+- `tools/bionic-runtime/tool/launch.sh` reads every `Features:` line in
+  `/proc/cpuinfo`. If at least one reported core lacks the exact `atomics` feature and
+  the new library exists, it prepends the Bionic library to that launch's preload list and
+  defaults `LSE_EMU=1`, `LSE_EMU_PATCH=1`, `LSE_EMU_STATS=1`. CPUs reporting
+  `atomics` are not given this preload or these defaults.
+- The same launcher writes `LSE_EMU_LOG` to the session's `lse_emu.log` where the
+  session log directory is available. The existing per-game/shared environment configuration
+  is read by `tools/bionic-runtime/tool/proton` from
+  `~/.config/droiddeck/game-environment.json`; configured variable names are placed in
+  `DROIDDECK_BIONIC_KEEP` so the Bionic launcher retains user overrides. Set
+  `LSE_EMU_PATCH=0` there to force trap-only mode for diagnosis/rollback.
+- The library itself disables emulation on a CPU with `HWCAP_ATOMICS`; the shell-side gate
+  is an additional boundary. The glibc path retains its existing patch-off default. This
+  Bionic path's patch default is deliberately separate.
+
+Patch mode is not proof that executable pages are writable on Android 16. LSE-Emu only
+patches its supported file-backed instruction forms; unsupported atomics, including the
+reported `SWPAL`, still use the SIGILL emulation path. An ordinary `mprotect` denial is
+logged as `mprotect-failed` and the instruction remains on the trap path. A seccomp policy
+that kills the process rather than returning an error cannot be recovered by that fallback.
+An executable-arena allocation refusal likewise leaves the instruction on the trap path.
+These behaviors are covered by QEMU tests for Cortex-A53 and Cortex-A57 and a test seccomp
+filter that returns EPERM for RWX `mprotect`; they do not emulate Android's SELinux policy,
+KGSL, Wine's complete signal behavior, or Android 16's actual memory policy.
+
+**Not yet verified on device:** that the Bionic preload is loaded in every relevant Wine
+process (`wineserver`, `services.exe`, `winedevice.exe`, the game host), that Wine's signal
+setup and any FEX signal handling coexist with the emulator, and that Android's actual
+seccomp/SELinux policy returns a recoverable error rather than killing the process. The
+test's `lse_emu.log` must show separate `start` records with `exe=` values for the
+processes that execute native ARM64 code. A record only for `libddexec.so` is not sufficient.
+
+### Build-time alternative (not shipped)
+
+The current DroidDeck Bionic pack builder downloads pinned prebuilt Proton and FEX WCPs; it
+does not compile either project from source. A fully baseline build therefore remains separate
+work and is not included as a selectable tool in this branch.
+
+For a Bionic Proton rebuild, The412Banner's Proton source build workflow uses the ARM64EC
+build scripts and Android NDK. Its `configure.ac` exposes the per-architecture
+`aarch64_CFLAGS` and `arm64ec_CFLAGS` variables; these are the configure-time targets to
+set to an ARMv8-A baseline, for example
+`-march=armv8-a -mtune=cortex-a57`, before configuring/building the matching layers.
+For FEX, The412Banner's Nightlies workflow exposes CMake's `TUNE_ARCH` and `TUNE_CPU`
+options; the A57 reference build selects a generic target baseline and Cortex-A57 tuning.
+That recipe still needs to be applied to every Unix library and ARM64EC/Windows module that
+ships in the WCP. It is not enough to compile only the APK-side launcher or the LSE library.
+
+Run the new checker over the extracted output, including both
+`lib/wine/aarch64-unix` and `lib/wine/aarch64-windows`, and the FEX DLL/UnixLib
+directories, for example:
+
+```bash
+python3 tools/bionic-runtime/check_armv8_a.py --objdump llvm-objdump \
+  extracted/files/lib/wine/aarch64-unix \
+  extracted/files/lib/wine/aarch64-windows
+```
+
+The checker rejects `CAS*`, `CASP*`, `SWP*`, `LD{ADD,CLR,EOR,SET,SMAX,SMIN,UMAX,UMIN}*`
+and matching `ST*` aliases in disassembled AArch64 ELF/PE modules. It is a build gate, not
+proof of runtime compatibility; the complete output tree and all loaded modules must be
+scanned. The resulting baseline Proton/FEX WCP, scanner output, manifest, and selectable tool
+still need to be built and validated before this track can be called complete.
+
 ## Tests
 
 `tools/tests/test_lse_emu.py` builds the library and a program that uses every LSE family
