@@ -28,9 +28,6 @@
 #ifndef MAP_FIXED_NOREPLACE
 #define MAP_FIXED_NOREPLACE 0x100000
 #endif
-#ifndef PR_GET_SECCOMP
-#define PR_GET_SECCOMP 21
-#endif
 
 /* ======================= raw syscalls (no PLT in handler) ================= */
 
@@ -1144,19 +1141,14 @@ __attribute__((constructor)) static void init(void) {
     if (real_sigaction(SIGILL, &sa, NULL) == 0) active = 1;
     else if (!active) return;
 
-    /* An inherited seccomp filter can reject mmap/mprotect or kill the process.
-       Treat an unavailable PR_GET_SECCOMP query conservatively and keep traps. */
-    long inherited_seccomp = sc(SYS_prctl, PR_GET_SECCOMP, 0, 0, 0, 0, 0);
-    if (inherited_seccomp != 0)
-        __atomic_store_n(&seccomp_filter_installed, 1, __ATOMIC_RELEASE);
-
+    /* Patching is opt-in. A refused mprotect records a failure and leaves
+       the faulting site on the trap path; filters installed after init disable
+       patching through the existing prctl/seccomp hooks. */
     const char *p = getenv("LSE_EMU_PATCH");
     stats = getenv("LSE_EMU_STATS") != NULL;
-    /* LSE_EMU_PATCH=1 is an explicit opt-in to code modification. If a
-       restrictive seccomp filter was inherited, patching may fail or the
-       process may be terminated when mmap/mprotect is denied. Trap-only mode
-       remains the default; hooks veto patching when this process installs a
-       filter later. */
+    /* A pre-existing filter is not inspectable via PR_GET_SECCOMP. Try the
+       requested patch and let mprotect report permission denial; try_patch()
+       then records the failure and keeps emulating the instruction. */
     if (p && p[0] == '1' && !skipped() &&
         !__atomic_load_n(&seccomp_filter_installed, __ATOMIC_ACQUIRE)) {
         refresh_ranges();
