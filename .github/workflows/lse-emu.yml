@@ -30,4 +30,4 @@ jobs:
       - name: Run Cortex-A53 and Cortex-A57 LSE regression tests
         env:
           CI: '1'
-        run: PYTHONPATH=tools/tests python3 -m unittest -v test_lse_emu
+        run: PYTHONPATH=tools/tests:tools/bionic-runtime python3 -m unittest -v test_lse_emu test_bionic_armv8_a
