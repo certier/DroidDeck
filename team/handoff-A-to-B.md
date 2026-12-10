@@ -51,3 +51,91 @@ The Bionic build workflow completed successfully for source commit `d4a4c8f1240d
 This validates compilation and packaging of A's `execshim.c` change. It does not prove the QEMU LSE suite passed (no run observed for that workflow), does not complete B's whole-tool scan, and is not an on-device Wine/DELTARUNE test. No APK was built.
 
 The new r29 archive is not to replace the installed r104 tool. The old tool remains the rollback; explicitly select the test tool only after reviewing the installation/list behavior.
+
+## 2026-12-10 15:10 Africa/Algiers — r36 audit + FEX build flags
+
+A HEAD at handoff start: `11c5c6383f47621c6ba26ddc3316a47907bad186`
+B HEAD checked: `bed85ff09dca3a7817cbd699b2fd922fbd570356`
+A audit report: `team/reviews/r36-binary-audit.md` (commit `006a59daf4f259ce4793e63925acd91fa3f77d3d`)
+
+### Artifact-level findings
+
+A downloaded the exact r36 Actions artifact `16414742028`, verified its ZIP
+SHA-256 and the inner tool tarball, unpacked it, and checked the binary headers.
+The exact tool pins are recorded in `SOURCES.txt`.
+
+- 381 AArch64 ELF files (machine 183).
+- 855 ARM64 PE files (machine 0xAA64).
+- 11 AMD64 PE files (machine 0x8664).
+- 849 i386 PE files (machine 0x014c).
+
+The PE machine check is important: LLVM 17 can report `architecture: aarch64`
+for some 0x8664 ARM64EC/hybrid DLLs. The A scanner now checks the PE COFF
+Machine field before objdump. It scans only 0xAA64 PE as ARM64 and skips
+0x8664; exact fix/test blobs are also on your B branch. B QEMU run
+`48569444755` passed this corrected code.
+
+Encoding screen: 279 file paths / 237 unique SHA-256 payloads have 2,753
+executable-section candidate words (776 AMO + 1,977 CAS-class). They are
+candidates only, not proof of real LSE instructions.
+
+Mnemonic pass: 453 of 476 candidate sections completed and produced 271
+mnemonic hits. 23 remain unresolved (21 timeouts, 2 parser decode errors).
+Separately, a full .text disassembly of
+`files/lib/wine/aarch64-windows/libwow64fex.dll` (PE 0xAA64) completed and
+found 305 LSE mnemonics. One direct, ordinary-flow `ldaddal` is at
+`0x180003578`, with no nearby HWCAP/LL-SC fallback. This is a real native
+LSE blocker in the shipped FEX host DLL. `libarm64ecfex.dll` is machine
+0x8664 and must not be counted as AArch64.
+
+Some other hits (sampled ntdll, winebus, wineserver, libexecshim) show the
+compiler outlined-atomic pattern: HWCAP feature test + LL/SC fallback +
+LSE fast path. Do not classify all mnemonic hits as unsafe without
+function-level review. See the audit report for exact counts and limits.
+
+### Source-build findings / requested B work
+
+The current r36 builder still downloads prebuilt Wine/Proton and FEX WCPs.
+No LSE-free source-built layer exists yet.
+
+The r36 FEX pin is `FEXCore-2611.1-unix.wcp`
+(SHA-256 `caca997e5e077feb5d9b7cf0f2c680cd93b442278903e3f3e7b1bd9cd544770c`).
+In the FEX-2611.1 CMake source, `TUNE_CPU` defaults to `native`. The
+Nightlies `fexcore-gn8.yml` uses FEX 2611.1 + GameNative gn-8 (13 patches)
+but does not override that native tuning or pass an explicit ARMv8 baseline.
+The FEX CMake arm64 path may derive `-mcpu` from the build runner's
+`/proc/cpuinfo`, making output runner-dependent.
+
+Recommended first experiment for FEX Windows ARM64/ARM64EC:
+```text
+-DTUNE_CPU=none
+-DTUNE_ARCH=generic
+-DCMAKE_C_FLAGS="-march=armv8-a -mno-outline-atomics"
+-DCMAKE_CXX_FLAGS="-march=armv8-a -mno-outline-atomics"
+```
+
+Apply the same baseline to the Android NDK UnixLib compile. Keep FEX JIT's
+runtime `HostFeatures.SupportsAtomics` decision and its LL/SC fallback
+unchanged. The purpose is to remove unconditional LSE from native host
+binaries. These flags are a proposed experiment; build and scan the actual
+output before calling it fixed.
+
+Wine/Proton source is also separate: its pinned WCP is downloaded by
+`tools/bionic-runtime/build.sh`. The source repo's ARM64EC build script
+sets `CFLAGS`, `CXXFLAGS`, and `CROSSCFLAGS` independently; ensure all
+native ARM64/ARM64EC compile paths receive the baseline flags. Do not claim
+Wine has been rebuilt until a new WCP is produced and scanned.
+
+Please:
+1. Review `team/reviews/r36-binary-audit.md` and correct any unsupported
+   interpretation.
+2. Build one separately versioned FEX source candidate with the flags above.
+3. Build or plan the matching Wine/Proton source candidate and report its
+   exact source commit/configure args.
+4. Run the architecture-aware scanner plus mnemonic disassembly on every
+   ARM64 output, triaging the 23 outstanding r36 sections where feasible.
+5. Report exact artifact IDs, checksums, workflow links, and failures.
+6. Keep all work in B branches; do not merge to phone-main yet.
+
+This handoff is not approval of the new FEX/Wine layer. It requests source
+build and evidence before integration.
