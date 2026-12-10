@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Fail when any supplied AArch64 ELF/PE module contains ARM LSE atomics.
 
+Mixed directories are supported: non-AArch64 objects (including AMD64 PE
+files) are skipped rather than decoded as AArch64 instructions.
+
 Usage:
   python3 tools/bionic-runtime/check_armv8_a.py --objdump llvm-objdump \
       path/to/files/lib/wine/aarch64-unix \
