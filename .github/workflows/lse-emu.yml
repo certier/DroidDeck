@@ -9,7 +9,13 @@ on:
       - 'tools/tests/test_lse_emu.py'
       - '.github/workflows/lse-emu.yml'
   push:
-    branches: [main, armv8.0-support]
+    branches:
+      - main
+      - armv8.0-support
+      - phone-main
+      - upstream-sync
+      - 'a/**'
+      - 'b/**'
     paths:
       - 'tools/linuxfs/lse-emu/**'
       - 'tools/tests/lse_emu*'
