@@ -117,9 +117,13 @@ class LseEmuTest(unittest.TestCase):
         self.assertRegex(result.stderr, r"patched=[1-9]\d* failed=0",
                          f"{result.stderr}\nLSE log:\n{log.read_text() if log.is_file() else '<missing>'}")
         self.assertTrue(log.is_file(), "patch log was not created")
+        contents = log.read_text()
+        self.assertIn("start patch=1", contents)
+        self.assertIn("reason=enabled", contents)
+        self.assertIn("active=1", contents)
         instructions = [
             int(match, 16)
-            for match in re.findall(r"patched pc=0x[0-9a-f]+ insn=0x([0-9a-f]+)", log.read_text())
+            for match in re.findall(r"patched pc=0x[0-9a-f]+ insn=0x([0-9a-f]+)", contents)
         ]
         self.assertTrue(
             any((insn & 0x3FFFFC00) == 0x38BFC000 for insn in instructions),
@@ -155,6 +159,7 @@ class LseEmuTest(unittest.TestCase):
                 self.assertTrue(log.is_file(), "fallback test did not create the emulator log")
                 contents = log.read_text()
                 self.assertIn("start patch=1", contents)
+                self.assertIn("reason=enabled", contents)
                 self.assertIn("mprotect-failed", contents)
                 self.assertNotIn("patched pc=", contents)
 
@@ -173,6 +178,56 @@ class LseEmuTest(unittest.TestCase):
             with self.subTest(cpu=cpu):
                 result = self.run_on(cpu, f"LD_PRELOAD={self.library}", "LSE_EMU=0", "LSE_EMU_PATCH=0")
                 self.assertEqual(result.returncode, -4, result.stdout + result.stderr)
+
+    def test_disabled_env_still_writes_a_start_record_when_logging(self):
+        for cpu in NO_LSE_CPUS:
+            with self.subTest(cpu=cpu):
+                log = Path(self.tmp.name) / f"disabled-env-{cpu}.log"
+                log.unlink(missing_ok=True)
+                result = self.run_on(
+                    cpu, f"LD_PRELOAD={self.library}", "LSE_EMU=0", f"LSE_EMU_LOG={log}",
+                )
+                self.assertEqual(result.returncode, -4, result.stdout + result.stderr)
+                self.assertTrue(log.is_file(), "disabled start record was not written")
+                contents = log.read_text()
+                self.assertIn("start patch=0", contents)
+                self.assertIn("reason=disabled-env", contents)
+                self.assertIn("active=0", contents)
+                self.assertIn("ppid=", contents)
+                self.assertIn("comm=", contents)
+
+    def test_cpu_with_atomics_writes_a_has_atomics_start_record(self):
+        log = Path(self.tmp.name) / "has-atomics.log"
+        log.unlink(missing_ok=True)
+        result = self.run_on(
+            "neoverse-n1", f"LD_PRELOAD={self.library}", "LSE_EMU=1",
+            "LSE_EMU_STATS=1", f"LSE_EMU_LOG={log}",
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("traps=", result.stderr)
+        self.assertTrue(log.is_file(), "has-atomics start record was not written")
+        contents = log.read_text()
+        self.assertIn("reason=has-atomics", contents)
+        self.assertIn("active=0", contents)
+        self.assertIn("start patch=0", contents)
+
+    def test_long_log_path_is_accepted(self):
+        deep = Path(self.tmp.name)
+        for i in range(30):
+            deep = deep / f"d{i:02d}"
+        deep.mkdir(parents=True, exist_ok=True)
+        log = deep / ("x" * 80 + ".log")
+        self.assertLess(len(str(log)), 4096)
+        result = self.run_on(
+            "cortex-a53", f"LD_PRELOAD={self.library}", "LSE_EMU=1",
+            "LSE_EMU_PATCH=0", "LSE_EMU_STATS=1", f"LSE_EMU_LOG={log}", threads=1,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(log.is_file(), "long log path was not created")
+        contents = log.read_text()
+        self.assertIn("start patch=0", contents)
+        self.assertIn("reason=enabled", contents)
+        self.assertIn("active=1", contents)
 
     def test_it_stays_off_on_a_cpu_with_lse(self):
         result = self.run_on("neoverse-n1", f"LD_PRELOAD={self.library}", "LSE_EMU=1", "LSE_EMU_STATS=1")
