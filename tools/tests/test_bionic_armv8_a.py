@@ -1,10 +1,11 @@
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bionic-runtime"))
 from check_armv8_a import (architecture_from_header, is_aarch64_architecture,
-                           parse_lse_instructions)
+                           parse_lse_instructions, run_objdump)
 
 
 class Armv8BaselineOpcodeTest(unittest.TestCase):
@@ -23,6 +24,16 @@ class Armv8BaselineOpcodeTest(unittest.TestCase):
         self.assertEqual(architecture_from_header(amd64_pe), "i386:x86-64")
         self.assertEqual(architecture_from_header(x86_elf), "i386:x86-64")
         self.assertFalse(is_aarch64_architecture("i386:x86-64"))
+
+
+    def test_run_objdump_skips_amd64_before_disassembly(self):
+        header = "sample.dll: file format coff-x86-64\\narchitecture: i386:x86-64"
+        completed = __import__("subprocess").CompletedProcess(
+            ["llvm-objdump", "-f", "sample.dll"], 0, header, ""
+        )
+        with patch("check_armv8_a.subprocess.run", return_value=completed) as run:
+            self.assertIsNone(run_objdump("llvm-objdump", Path("sample.dll")))
+            self.assertEqual(run.call_count, 1)
 
     def test_objdump_header_without_architecture_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "did not report an architecture"):
