@@ -66,9 +66,11 @@ reported 305 LSE mnemonic hits. One directly confirmed example is:
     18000357c: cbnz     w8, 0x1800035e0
 
 This instruction appears in an ordinary executable code path, with no local
-HWCAP dispatch/LL-SC fallback around that instruction. It is a concrete hard
-LSE site in the currently packaged FEX host DLL. The FEX runtime emulator
-therefore remains load-bearing for this artifact on a CPU without FEAT_LSE.
+HWCAP dispatch/LL-SC fallback around that instruction. It is a real LSE
+instruction in the shipped FEX host DLL and is a potential SIGILL site on a
+CPU without FEAT_LSE. The complete caller path was not proven here, so a higher-
+level guard is not ruled out. Until that is demonstrated or the DLL is rebuilt
+and rescanned, keep runtime LSE emulation enabled.
 
 Other notable .text mnemonic counts in completed sections:
 
