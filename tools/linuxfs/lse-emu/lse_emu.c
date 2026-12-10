@@ -11,7 +11,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include <limits.h>
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <sys/auxv.h>
@@ -20,9 +19,6 @@
 #include <sys/syscall.h>
 #include <pthread.h>
 
-#ifndef PATH_MAX
-#define PATH_MAX 4096
-#endif
 #ifndef HWCAP_ATOMICS
 #define HWCAP_ATOMICS (1UL << 8)
 #endif
@@ -546,7 +542,7 @@ static int add_str(char *b, int n, const char *s);
 static int add_dec(char *b, int n, unsigned long v);
 
 static volatile int logon;
-static char logpath[PATH_MAX] = "/tmp/lse_emu.log";
+static char logpath[200] = "/tmp/lse_emu.log";
 static unsigned long st_traps, st_patched, st_failed;
 
 static void logwrite(const char *b, int n) {            // raw syscalls, O_APPEND: safe from the handler
@@ -593,69 +589,6 @@ static void logstats(const char *tag) {
     n = add_str(b, n, " patched="); n = add_dec(b, n, st_patched);
     n = add_str(b, n, " failed=");  n = add_dec(b, n, st_failed);
     n = add_str(b, n, " arenas=");  n = add_dec(b, n, (unsigned long)narena);
-    b[n++] = '\n';
-    logwrite(b, n);
-}
-
-
-/* Configure logging before any early return so failed/disabled process starts
-   are visible too. Android session paths can exceed the old 200-byte buffer. */
-static void log_configure(void) {
-    const char *lg = getenv("LSE_EMU_LOG");
-    if (!lg || !lg[0] || lg[0] == '0') return;
-    if (lg[0] == '/') {
-        size_t len = strlen(lg);
-        if (len >= sizeof logpath) {
-            static const char message[] = "lse_emu: LSE_EMU_LOG path exceeds PATH_MAX\n";
-            (void)!write(2, message, sizeof message - 1);
-            return;
-        }
-        memcpy(logpath, lg, len + 1);
-    }
-    logon = 1;
-}
-
-/* One start record per process that loads the library, even when emulation
-   is disabled or SIGILL-handler installation fails. */
-static void log_start(const char *state, unsigned long hwcap, int active_now,
-                      int patch_now, int enabled) {
-    if (!logon) return;
-    char b[1024], exe[512], comm[64];
-    ssize_t er = readlink("/proc/self/exe", exe, sizeof exe - 1);
-    if (er < 0) er = 0;
-    exe[er] = 0;
-
-    comm[0] = 0;
-    long fd = sc(SYS_openat, -100, (long)"/proc/self/comm", O_RDONLY | O_CLOEXEC, 0, 0, 0);
-    if (fd >= 0) {
-        long cr = sc(SYS_read, fd, (long)comm, sizeof comm - 1, 0, 0, 0);
-        if (cr > 0) {
-            while (cr > 0 && (comm[cr - 1] == '\n' || comm[cr - 1] == '\r')) cr--;
-            comm[cr] = 0;
-        }
-        sc(SYS_close, fd, 0, 0, 0, 0, 0);
-    }
-    if (!comm[0]) memcpy(comm, "unknown", sizeof "unknown");
-
-    int n = 0;
-    n = add_str(b, n, "pid=");
-    n = add_dec(b, n, (unsigned long)sc(SYS_getpid, 0, 0, 0, 0, 0, 0));
-    n = add_str(b, n, " ppid=");
-    n = add_dec(b, n, (unsigned long)sc(SYS_getppid, 0, 0, 0, 0, 0, 0));
-    n = add_str(b, n, " start patch=");
-    n = add_dec(b, n, (unsigned long)patch_now);
-    n = add_str(b, n, " active=");
-    n = add_dec(b, n, (unsigned long)active_now);
-    n = add_str(b, n, " enabled=");
-    n = add_dec(b, n, (unsigned long)enabled);
-    n = add_str(b, n, " hwcap_atomics=");
-    n = add_dec(b, n, (unsigned long)!!(hwcap & HWCAP_ATOMICS));
-    n = add_str(b, n, " state=");
-    n = add_str(b, n, state);
-    n = add_str(b, n, " comm=");
-    n = add_str(b, n, comm);
-    n = add_str(b, n, " exe=");
-    n = add_str(b, n, exe);
     b[n++] = '\n';
     logwrite(b, n);
 }
@@ -1188,7 +1121,6 @@ static void disable_early(void) {
 __attribute__((constructor)) static void init(void) {
     (void)pthread_atfork(NULL, NULL, reset_after_fork);
     resolve();
-    log_configure();
     long page_size = sysconf(_SC_PAGESIZE);
     if (page_size > 0 && (((unsigned long)page_size & ((unsigned long)page_size - 1)) == 0))
         kernel_page_size = (size_t)page_size;
@@ -1196,18 +1128,15 @@ __attribute__((constructor)) static void init(void) {
     // Always remove it when emulation is disabled, even if HWCAP disagrees with
     // the resolver's view of the CPU features.
     const char *emu_env = getenv("LSE_EMU");
-    unsigned long hwcap = getauxval(AT_HWCAP);
     if (!emu_env || emu_env[0] != '1') {
         early_disabled = 1;
         disable_early();
-        log_start("disabled-env", hwcap, active, patch_enabled, 0);
         return;
     }
 
-    if (hwcap & HWCAP_ATOMICS) {
+    if (getauxval(AT_HWCAP) & HWCAP_ATOMICS) {
         early_disabled = 1;
         disable_early();
-        log_start("cpu-has-atomics", hwcap, active, patch_enabled, 1);
         return;                                             // CPU has real LSE
     }
 
@@ -1217,10 +1146,7 @@ __attribute__((constructor)) static void init(void) {
                   (early_saved_valid ? (int)(early_previous.f & SA_RESTART) : 0);
     sigemptyset(&sa.sa_mask);
     if (real_sigaction(SIGILL, &sa, NULL) == 0) active = 1;
-    else if (!active) {
-        log_start("sigaction-failed", hwcap, active, patch_enabled, 1);
-        return;
-    }
+    else if (!active) return;
 
     /* Patching is opt-in. A refused mprotect records a failure and leaves
        the faulting site on the trap path; filters installed after init disable
@@ -1237,12 +1163,25 @@ __attribute__((constructor)) static void init(void) {
             __atomic_store_n(&patch_enabled, 1, __ATOMIC_RELEASE);
     }
 
-    log_start(active ? "active" : "inactive", hwcap, active, patch_enabled, 1);
+    const char *lg = getenv("LSE_EMU_LOG");              // =1 -> /tmp/lse_emu.log, =/path -> that file
+    if (lg && lg[0] && lg[0] != '0') {
+        if (lg[0] == '/') { size_t l = strlen(lg); if (l < sizeof logpath) memcpy(logpath, lg, l + 1); }
+        logon = 1;
+        char b[700], exe[480]; int n = 0;
+        ssize_t r = readlink("/proc/self/exe", exe, sizeof exe - 1);
+        exe[r > 0 ? r : 0] = 0;
+        n = add_str(b, n, "pid="); n = add_dec(b, n, (unsigned long)getpid());
+        n = add_str(b, n, " start patch="); n = add_dec(b, n, (unsigned long)patch_enabled);
+        n = add_str(b, n, " exe="); n = add_str(b, n, exe);
+        b[n++] = '\n';
+        logwrite(b, n);
+    }
 }
 
 __attribute__((destructor)) static void fini(void) {
-    if (logon) logstats("exit");
-    if (!active || !stats) return;
+    if (!active) return;
+    logstats("exit");
+    if (!stats) return;
     char b[160]; int n = 0;
     n = add_str(b, n, "lse_emu: pid=");   n = add_dec(b, n, (unsigned long)getpid());
     n = add_str(b, n, " traps=");         n = add_dec(b, n, st_traps);
