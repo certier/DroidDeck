@@ -117,60 +117,101 @@ signal behavior, or Android 16's actual memory policy.
 
 ### Binary audit of the generated Bionic tool
 
-The CI-built artifact `DroidDeck-Bionic-14.1-r25-aarch64.tar.xz` (build workflow
-commit `1c98bab407a129616a64b14b5f324c929e1587f3`) was unpacked and disassembled with
-`llvm-objdump -d`. The targeted sample produced these findings:
+Two different kinds of evidence now exist for the r25 artifact. Keep the
+mnemonic-confirmed results separate from Agent B's wider executable-section
+encoding candidates.
 
-- `files/lib/wine/aarch64-unix/ntdll.so`: 6 LSE atomic instructions, including
-  `CASAL`, `SWPAL`, `LDADDAL`, and `LDSET`. The `SWPAL x0, x0, [x1]` is at
-  disassembly offset `0x1b647c`.
+The CI-built artifact is
+`DroidDeck-Bionic-14.1-r25-aarch64.tar.xz` from build commit
+`1c98bab407a129616a64b14b5f324c929e1587f3` (Actions artifact
+`16290176411`, run `48311727215`).
+
+**Agent A's `llvm-objdump -d` mnemonic-confirmed sample:**
+
+- `files/lib/wine/aarch64-unix/ntdll.so`: 6 LSE atomic instructions,
+  including `CASAL`, `SWPAL`, `LDADDAL`, and `LDSET`. The sampled
+  `SWPAL x0, x0, [x1]` is at disassembly offset `0x1b647c`.
 - `files/lib/wine/aarch64-unix/winebus.so`: 3 LSE instructions
   (`LDADDAL`, `LDCLRAL`, `LDSETAL`).
-- `files/runtime/fex/aarch64-windows/libwow64fex.dll`: 305 LSE mnemonic hits.
-- `files/runtime/fex/aarch64-windows/libarm64ecfex.dll`: 305 LSE mnemonic hits.
-- In the same targeted scan, `wine-preloader`, `winevulkan.so`, and the two small
-  FEX UnixLib stubs had zero hits.
+- `files/lib/wine/aarch64-windows/libwow64fex.dll`: 305 LSE mnemonic hits.
+  This is the AArch64 PE image (machine `0xAA64`).
+- `wine-preloader`, `winevulkan.so`, and the two small FEX UnixLib stubs
+  had zero hits in that targeted sample.
 
-This **confirms H1 for at least the Wine ntdll/winebus native libraries and FEX ARM64EC
-Windows DLLs in this generated WCP**. It also means a runtime emulator must be present in
-native Wine processes, not only the x86-64 game process. This was a targeted audit, not
-a scan of every one of the 835 AArch64 files in the archive; the new
-`check_armv8_a.py` remains the required gate for a future source-built baseline WCP.
+**Agent B's wider executable-section encoding scan:**
 
-The archive did not contain a file named `wineusb.sys` at the inspected WCP paths.
-Therefore the device-log `wineusb.sys+0x113fc` site cannot be matched to this archive's
-module by file hash or instruction offset. The device may have generated or loaded a
-different Wine module/build; the attached original log/zip was not available for this
-turn's binary comparison. The user-provided `SWPAL x8, x8, [x9]` observation remains
-accepted as runtime evidence, but this particular module identity is **UNVERIFIED**.
+The scan script is `tools/armv8-rebuild/scan_lse_text.py`. It walks ELF
+`SHF_EXECINSTR` sections and PE executable sections, but it is not a
+disassembler: literal pools, jump tables and mixed ARM64EC sections can
+produce candidates. A candidate is not automatically an LSE instruction.
+The scan saw 381 AArch64 ELF files (112 with candidate words) and 855
+AArch64 PE `0xAA64` files (167 with candidates). These are screening
+counts, not mnemonic-confirmed instruction totals.
 
-**Not yet verified on device:** that the Bionic preload is loaded in every relevant Wine
-process (`wineserver`, `services.exe`, `winedevice.exe`, the game host), that Wine's signal
-setup and any FEX signal handling coexist with the emulator, and that Android's actual
-seccomp/SELinux policy returns a recoverable error rather than killing the process. The
-test's `lse_emu.log` must show separate `start` records with `exe=` values for the
-processes that execute native ARM64 code. A record only for `libddexec.so` is not sufficient.
+- `files/lib/wine/aarch64-unix/ntdll.so`: 4 atomic-memory-operation
+  (`amo`) and 6 CAS-class candidates. The straight-line pair
+  `c87f0500`, `c8290500` at file offset `0x1a72b4` is surrounded by
+  normal A64 code. Agent A's 6 objdump mnemonics remain the confirmed count;
+  the encoding scan's 10 are an upper bound.
+- `files/lib/wine/aarch64-unix/winebus.so`: 3 `amo` candidates, matching
+  the 3 objdump mnemonics above.
+- `files/bin/wineserver`: 2 `amo` and 6 CAS-class candidates. The pair
+  `c87f0500`, `c8290500` at file offset `0x187d68` has the same
+  straight-line pattern. This binary was missing from Agent A's earlier
+  targeted sample; the words still need mnemonic confirmation.
+- `files/lib/wine/aarch64-unix/lsteamclient.so`: 80 `amo` and 132
+  CAS-class candidates. This is an upper bound, not a count of confirmed
+  instructions.
+- `files/lib/wine/aarch64-windows/libwow64fex.dll`: 150 `amo` and 197
+  CAS-class candidates (347 upper-bound candidates), in the PE
+  `0xAA64` image. Agent A's 305 objdump hits are the mnemonic-confirmed
+  sample result; the additional encoding candidates require disassembly
+  triage.
+- `files/lib/wine/aarch64-windows/libarm64ecfex.dll` is PE machine
+  `0x8664` (AMD64), not AArch64. It must be skipped by an AArch64 LSE
+  scanner. The earlier statement that this file had 305 LSE instructions
+  is withdrawn and was incorrect.
+- The Unix-side `libwow64fex.so` and `libarm64ecfex.so` stubs had zero
+  candidates.
+- `files/runtime/preload/liblse_emu.so` had 3 CAS-class encoding words,
+  but the CI `llvm-objdump` mnemonic gate passed for the artifact. They
+  are not counted as LSE instructions on that evidence.
 
-### Independent per-process mapping record (A work branch)
+Agent B did not have an AArch64-capable objdump in its sandbox, so its
+encoding findings are a second-opinion screening pass, not a replacement
+for the disassembly gate. In particular, the 8 candidates in
+`wineserver` and 212 in `lsteamclient.so` should be disassembled and
+triaged before being reported as confirmed opcodes.
 
-The Bionic `libexecshim.so` now appends an independent record to the same
-`LSE_EMU_LOG` path for each process that loads the exec shim:
+**Conclusion:** r25 contains confirmed LSE in native Wine `ntdll.so`
+and `winebus.so`, and in the AArch64 FEX `libwow64fex.dll`. The
+wider scan additionally identifies likely LSE code in `wineserver`
+that needs mnemonic confirmation. The downloaded WCP therefore still
+depends on the runtime preload; an ARMv8-A flag applied only to the
+small Bionic preload cannot rebuild the downloaded Wine/FEX binaries.
 
-```text
-execshim pid=<pid> ppid=<ppid> lse_mapped=1 LSE_EMU=1 comm=<name> exe=<path>
-```
+The r25 archive has no file named `wineusb.sys` at the inspected paths.
+The phone's `wineusb.sys+0x113fc` / `SWPAL x8, x8, [x9]` report is from
+the owner's r104 run, not this r25 artifact. `usbd.sys` is present, but
+that does not identify the r104 `wineusb.sys` module. Matching the phone
+fault to a module in r25 is **UNVERIFIED**.
 
-`lse_mapped=1` means `/proc/self/maps` contained `liblse_emu.so` when that
-process initialized `libexecshim.so`. It proves the shared object was mapped in
-that process, not that a particular LSE instruction executed successfully. Correlate
-it by PID with the LSE library's own `start` / `exit` / `traps=` records. A
-`lse_mapped=0` record means the exec shim started but the LSE emulator was not
-mapped in that process.
+**Not yet verified on device:** that the Bionic preload is loaded in every
+relevant Wine process (`wineserver`, `services.exe`, `winedevice.exe`,
+and the game host), that Wine's signal setup and FEX signal handling
+coexist with the emulator, and that Android's seccomp/SELinux policy
+returns a recoverable error rather than killing the process.
 
-This is source-level instrumentation only. It has not been exercised on the SM6115
-phone, and the build/CI result and Agent-B review are still pending. Static binaries
-or processes that do not load `libexecshim.so` cannot produce this record; their
-coverage remains a separate question.
+The LSE library's own `start` record uses `exe=` from
+`/proc/self/exe`. In an execshim-mediated launch the kernel may report
+`linker64` there, so `exe=` alone does not reliably identify the Wine
+program. The independent Bionic execshim record now includes the
+NUL-separated `/proc/self/cmdline` rendered as a single sanitized
+`cmdline=` field, in addition to PID, PPID, `comm=`, `exe=`, and
+`lse_mapped=`. Correlate records by PID. This source-level instrumentation
+has passed the Bionic build, but no phone run has validated the result.
+Static binaries or processes that do not load `libexecshim.so` cannot
+produce an execshim record; their coverage remains a separate question.
 
 ## Steam UI and graphics findings (read-only; no defaults changed)
 
