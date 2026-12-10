@@ -73,15 +73,34 @@ def modules_from(paths: Iterable[Path]) -> list[Path]:
     return modules
 
 
-def run_objdump(objdump: str, module: Path) -> tuple[str, str]:
+def architecture_from_header(header: str) -> str:
+    """Return the architecture token reported by objdump -f."""
+    match = re.search(r"^\\s*architecture:\\s*([^\\s,]+)", header,
+                      re.IGNORECASE | re.MULTILINE)
+    if not match:
+        raise ValueError("objdump -f did not report an architecture")
+    return match.group(1).lower()
+
+
+def is_aarch64_architecture(architecture: str) -> bool:
+    """Recognize AArch64/ARM64 without matching filenames or x86-64 names."""
+    return architecture == "aarch64" or architecture.startswith("aarch64:") or architecture == "arm64"
+
+
+def run_objdump(objdump: str, module: Path) -> tuple[str, str] | None:
     header = subprocess.run(
         [objdump, "-f", str(module)], check=False, capture_output=True, text=True
     )
     if header.returncode:
         raise RuntimeError(f"{objdump} -f {module} failed: {header.stderr.strip()}")
-    architecture = header.stdout.lower()
-    if not any(token in architecture for token in ("aarch64", "arm64")):
-        raise RuntimeError(f"{module}: not identified as an AArch64/ARM64 module")
+    try:
+        architecture = architecture_from_header(header.stdout)
+    except ValueError as error:
+        raise RuntimeError(f"{module}: {error}") from error
+    # A whole compatibility-tool tree contains AMD64 PE/ELF and other
+    # non-AArch64 payloads. Skip them; do not try to decode x86 bytes as LSE.
+    if not is_aarch64_architecture(architecture):
+        return None
     result = subprocess.run(
         [objdump, "-d", str(module)], check=False, capture_output=True, text=True
     )
@@ -99,8 +118,15 @@ def main(argv: list[str] | None = None) -> int:
     try:
         modules = modules_from(args.paths)
         failures: list[tuple[Path, int, str]] = []
+        skipped_non_aarch64 = 0
+        checked_aarch64 = 0
         for module in modules:
-            _, disassembly = run_objdump(args.objdump, module)
+            disassembled = run_objdump(args.objdump, module)
+            if disassembled is None:
+                skipped_non_aarch64 += 1
+                continue
+            checked_aarch64 += 1
+            _, disassembly = disassembled
             failures.extend((module, line, mnemonic)
                             for line, mnemonic in parse_lse_instructions(disassembly))
     except (FileNotFoundError, OSError, RuntimeError, ValueError) as error:
@@ -113,7 +139,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"armv8.0-check: FAILED ({len(failures)} LSE instruction(s))", file=sys.stderr)
         return 1
 
-    print(f"armv8.0-check: PASS ({len(modules)} AArch64 module(s), no LSE atomics found)")
+    print(
+        "armv8.0-check: PASS "
+        f"({checked_aarch64} AArch64 module(s), no LSE atomics found; "
+        f"skipped {skipped_non_aarch64} non-AArch64 module(s))"
+    )
     return 0
 
 
