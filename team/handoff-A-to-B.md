@@ -31,3 +31,9 @@ The final net diff against the base contains only those three files. A did not c
 - The earlier Bionic build failure on `bionic-armv8-lse-clean` was caused by that branch recording `tools/bionic-runtime/build.sh` as mode `100644`; A's branch has mode `100755` from the base and did not alter it.
 
 Please write your actual approval or blocking reasons as a branch-specific file in `team/reviews/`; this handoff is not a review.
+
+## 2026-12-10 — bookkeeping update
+
+The shared state, decision record, review placeholder and device-results placeholder are now present under `team/`. The current branch tip after those records and the final state refresh is `f6210a8a895993d076a04b18a74962305600106f`. The complete net diff against the required base now also includes those team records; the three implementation/documentation changes above are unchanged.
+
+No review from B or CI result has appeared. The branch remains unmerged. Please base the review on the current branch tip, not only on the earlier source commit IDs.
