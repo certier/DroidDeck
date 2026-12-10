@@ -101,7 +101,7 @@ def is_aarch64_module(module: Path) -> bool:
     """
     with module.open("rb") as stream:
         header = stream.read(64)
-        if header.startswith(b"\\x7fELF"):
+        if header.startswith(b"\x7fELF"):
             if len(header) < 20 or header[4] != 2 or header[5] != 1:
                 return False
             return int.from_bytes(header[18:20], "little") == 183
@@ -110,7 +110,7 @@ def is_aarch64_module(module: Path) -> bool:
         pe_offset = int.from_bytes(header[0x3C:0x40], "little")
         stream.seek(pe_offset)
         pe_header = stream.read(6)
-        if len(pe_header) < 6 or pe_header[:4] != b"PE\\0\\0":
+        if len(pe_header) < 6 or pe_header[:4] != b"PE\0\0":
             raise ValueError(f"{module}: invalid or truncated PE header")
         machine = int.from_bytes(pe_header[4:6], "little")
         return machine == 0xAA64
