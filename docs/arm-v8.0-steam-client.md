@@ -237,7 +237,9 @@ output-decoding errors). Separately, a complete .text disassembly of the
 ARM64 FEX DLL files/lib/wine/aarch64-windows/libwow64fex.dll found 305 LSE
 mnemonics. One directly confirmed example is LDADDAL at .text VA
 0x180003578, in an ordinary code path without a nearby HWCAP/LL-SC fallback.
-This is a concrete native LSE hazard in the shipped FEX host DLL.
+This is a potential SIGILL site in the shipped FEX host DLL: there is no
+local HWCAP/LL-SC fallback around the instruction, although this audit did
+not prove that no higher-level caller guard exists.
 
 Other modules also contain LSE mnemonics. Several sampled ntdll, winebus,
 wineserver, and Bionic-side sequences appear to be compiler outlined-atomic
@@ -246,8 +248,8 @@ LSE mnemonic as an unconditional CPU requirement without function-level
 triage. The full audit and limitations are recorded in
 team/reviews/r36-binary-audit.md.
 
-Conclusion: r36 still relies on runtime LSE emulation for the downloaded
-FEX/Wine layer. Keep r104 installed as rollback and select r36 explicitly
+Conclusion: until a higher-level guard is proven or the downloaded FEX/Wine
+layer is rebuilt and rescanned, keep runtime LSE emulation enabled for r36. Keep r104 installed as rollback and select r36 explicitly
 only for a controlled device test. The r36 build and QEMU checks passed,
 but the new tool has not been tested on the SM6115 phone.
 
