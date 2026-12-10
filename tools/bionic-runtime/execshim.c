@@ -203,12 +203,32 @@ static void log_process_start(void) {
     }
     if (!comm[0]) memcpy(comm, "unknown", sizeof "unknown");
 
+    /* /proc/self/exe may resolve to linker64 during an execshim-mediated
+       launch. Keep the NUL-separated argument vector as an independent,
+       process-identifying record; sanitize controls so one process is one line. */
+    char cmdline[PATH_MAX] = {0};
+    int cmd_fd = open("/proc/self/cmdline", O_RDONLY | O_CLOEXEC);
+    if (cmd_fd >= 0) {
+        ssize_t cmd_len = read(cmd_fd, cmdline, sizeof cmdline - 1);
+        close(cmd_fd);
+        if (cmd_len > 0) {
+            for (ssize_t i = 0; i < cmd_len; i++) {
+                unsigned char ch = (unsigned char)cmdline[i];
+                if (ch == 0) cmdline[i] = ' ';
+                else if (ch < 0x20 || ch == 0x7f) cmdline[i] = '?';
+            }
+            while (cmd_len > 0 && cmdline[cmd_len - 1] == ' ') cmd_len--;
+            cmdline[cmd_len] = 0;
+        }
+    }
+    if (!cmdline[0]) memcpy(cmdline, "unknown", sizeof "unknown");
+
     const char *enabled = getenv("LSE_EMU");
-    char line[PATH_MAX + 256];
+    char line[2 * PATH_MAX + 512];
     int length = snprintf(line, sizeof line,
-        "execshim pid=%ld ppid=%ld lse_mapped=%d LSE_EMU=%s comm=%s exe=%s\n",
+        "execshim pid=%ld ppid=%ld lse_mapped=%d LSE_EMU=%s comm=%s exe=%s cmdline=%s\n",
         (long)getpid(), (long)getppid(), maps_have_lse_emu(),
-        enabled ? enabled : "unset", comm, exe);
+        enabled ? enabled : "unset", comm, exe, cmdline);
     if (length <= 0 || (size_t)length >= sizeof line) return;
 
     int fd = open(log_path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0666);
