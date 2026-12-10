@@ -75,11 +75,13 @@ def modules_from(paths: Iterable[Path]) -> list[Path]:
 
 def architecture_from_header(header: str) -> str:
     """Return the architecture token reported by objdump -f."""
-    match = re.search(r"^\\s*architecture:\\s*([^\\s,]+)", header,
-                      re.IGNORECASE | re.MULTILINE)
-    if not match:
-        raise ValueError("objdump -f did not report an architecture")
-    return match.group(1).lower()
+    for line in header.splitlines():
+        key, separator, value = line.partition(":")
+        if separator and key.strip().lower() == "architecture":
+            token = value.strip().split(",", 1)[0].split()
+            if token:
+                return token[0].lower()
+    raise ValueError("objdump -f did not report an architecture")
 
 
 def is_aarch64_architecture(architecture: str) -> bool:
@@ -129,6 +131,8 @@ def main(argv: list[str] | None = None) -> int:
             _, disassembly = disassembled
             failures.extend((module, line, mnemonic)
                             for line, mnemonic in parse_lse_instructions(disassembly))
+        if checked_aarch64 == 0:
+            raise ValueError("no AArch64 ELF or PE modules found in the supplied paths")
     except (FileNotFoundError, OSError, RuntimeError, ValueError) as error:
         print(f"armv8.0-check: error: {error}", file=sys.stderr)
         return 2
