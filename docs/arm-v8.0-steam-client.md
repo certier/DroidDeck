@@ -213,6 +213,44 @@ has passed the Bionic build, but no phone run has validated the result.
 Static binaries or processes that do not load `libexecshim.so` cannot
 produce an execshim record; their coverage remains a separate question.
 
+### r36 artifact update (2026-12-10)
+
+The exact r36 Actions artifact (build run 48564993030, artifact 16414742028)
+was downloaded and inspected. It is a CI-tested diagnostic candidate, not
+an LSE-free Wine/FEX build and not phone-validated. Its SOURCES.txt pins the
+same Proton/Wine WCP as the r25 audit and FEXCore-2611.1-unix.wcp.
+
+The expanded tool contains 381 AArch64 ELF files (machine 183), 855 ARM64
+PE files (machine 0xAA64), 11 AMD64 PE files (machine 0x8664), and 849 i386
+PE files. The AArch64 scan therefore targets 1,236 files. The previous
+libarm64ecfex.dll statement remains withdrawn: that DLL is machine 0x8664.
+LLVM 17 may report architecture:aarch64 for some hybrid AMD64 PEs, so the
+scanner now checks the PE COFF Machine value before invoking objdump.
+
+An executable-section encoding screen found 2,753 candidate words across
+279 paths (237 unique payloads). Those are only candidates: executable
+sections may contain literal pools, jump tables, and mixed-ISA data.
+
+The mnemonic pass completed 453 of 476 candidate sections and reported
+271 LSE mnemonics; 23 sections remain unresolved (21 timeouts and two
+output-decoding errors). Separately, a complete .text disassembly of the
+ARM64 FEX DLL files/lib/wine/aarch64-windows/libwow64fex.dll found 305 LSE
+mnemonics. One directly confirmed example is LDADDAL at .text VA
+0x180003578, in an ordinary code path without a nearby HWCAP/LL-SC fallback.
+This is a concrete native LSE hazard in the shipped FEX host DLL.
+
+Other modules also contain LSE mnemonics. Several sampled ntdll, winebus,
+wineserver, and Bionic-side sequences appear to be compiler outlined-atomic
+helpers with a runtime feature check and LL/SC fallback. Do not treat every
+LSE mnemonic as an unconditional CPU requirement without function-level
+triage. The full audit and limitations are recorded in
+team/reviews/r36-binary-audit.md.
+
+Conclusion: r36 still relies on runtime LSE emulation for the downloaded
+FEX/Wine layer. Keep r104 installed as rollback and select r36 explicitly
+only for a controlled device test. The r36 build and QEMU checks passed,
+but the new tool has not been tested on the SM6115 phone.
+
 ## Steam UI and graphics findings (read-only; no defaults changed)
 
 ### Steam UI / CEF
