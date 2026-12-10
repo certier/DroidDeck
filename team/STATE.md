@@ -65,6 +65,16 @@ Device facts below are from the owner's team prompt, not a new device test:
 
 No raw phone archives were attached in this task and no phone test has been performed. Required files for the next device run: `session.log`, `droiddeck-bionic.log`, `lse_emu.log`, `device.txt`, and `clocks.log`.
 
+
+
+## Latest B startup-log candidate (2026-12-10)
+
+- Branch: `b/lse-startup-log`; latest HEAD is recorded in GitHub. Actual source C change: `5b6ae9b88d07f5366e07a2e74d18a00d91d36ee3`.
+- QEMU LSE workflow: run `48565028780`, PASS; log says `Ran 21 tests in 6.991s`, `OK`.
+- Bionic pack/tool workflow: run `48564993030`, PASS; both `build` and `dinput-wine-smoke` pass. Tool `DroidDeck-Bionic-14.1-r36-aarch64.tar.xz`, 188 MB; artifact `16414742028`.
+- The earlier run `48563812807` failed because the tests had landed before the C patch was applied and because its copied scanner test fixture had escaped newlines. Those conditions were fixed; do not cite the old failure as the final result.
+- No device test, full all-module disassembly audit, or source-built Proton/Wine/FEX WCP has completed. r104 stays installed for rollback.
+
 ## Merge gate
 
 B approved A's process-proof branch at `f71f88c9` in `team/reviews/a-armv8-process-proof-logging.md`. A's current head `ea539516` differs from that approved head only by a one-line fixture correction in `test_bionic_armv8_a.py`; that exact corrected test file was copied into `b/lse-startup-log`, and its 21-test QEMU run passed. The B startup-logging changes are a separate increment and must not be merged until the Bionic build for the applied C source completes and B reviews the final branch diff. The branch is not merged. Never create a PR.
