@@ -1,69 +1,77 @@
 # Team state
 
-Last updated: 2026-12-10
-Active integration branch: `phone-main`
-Current Agent-A branch: `a/armv8-process-proof-logging`
-Latest branch tip checked before this state update: `5d6048fbfa99594a72127ac39644bf3a8358df61`
+Updated: 2026-12-10 15:15 Africa/Algiers
 
-## Repository setup
+## Live branch heads checked
 
-- The repository is `certier/DroidDeck`; no pull request was created or modified.
-- `phone-main` was created directly from `armv8.0-support` at the required base `7e6c1799c1cdb05ac3e9c4afcf4e35d0b1aeaa3b`. It has not been merged or otherwise changed.
-- `upstream-sync` was created at the then-current `Droid-Deck/DroidDeck:main` SHA `de9c8ededf9145c8ba3acd1647c61aa787dca043`. It is a snapshot of upstream main at that SHA; no merge into `phone-main` has been performed.
-- `a/armv8-process-proof-logging` was created from `phone-main`. Its current net diff against the required base contains only:
-  - `.github/workflows/lse-emu.yml`
-  - `docs/arm-v8.0-steam-client.md`
-  - `tools/bionic-runtime/execshim.c`
-  - `team/STATE.md`, `team/DECISIONS.md`, `team/handoff-A-to-B.md`
-  - `team/reviews/README.md`, `team/DEVICE_RESULTS/README.md`
-- `team/` did not exist on the initial `armv8.0-support` tree. This file establishes the shared state for this work.
-- A local clone could not be obtained because the execution environment could not resolve `github.com`. GitHub's repository API was used to create branches and commits. A temporary metadata-only Git repository was used to verify `git remote -v`: the upstream fetch URL was `https://github.com/Droid-Deck/DroidDeck.git` and its push URL was `DISABLED_NO_PUSH`. No Git push was made.
-- `main`, `armv8.0-support`, and `bionic-armv8-lse-clean` were not modified. No force push, history rewrite, branch deletion, issue, comment, or PR was performed.
+| Branch | Head | State |
+|---|---|---|
+| `main` | `6f4f21a48bac01e251ed2c7b24b81ce9e7d172ba` | untouched |
+| `armv8.0-support` | `7e6c17999c1cdb05ac3e9c4afcf4e35d0b1aeaa3b` | original base, untouched |
+| `bionic-armv8-lse-clean` | `46ed37924b79ff5a4dc3b2ca3b217eda08f10aa3` | untouched |
+| `phone-main` | `7e6c17999c1cdb05ac3e9c4afcf4e35d0b1aeaa3b` | integration branch, unchanged/not merged |
+| `upstream-sync` | `de9c8ededf9145c8ba3acd1647c61aa787dca043` | upstream snapshot, not merged |
+| `a/armv8-process-proof-logging` | `733ba1190a332ead7b697ab86c493b953f733418` | A work + scanner correction + r36 audit/handoff |
+| `b/lse-startup-log` | `bed85ff09dca3a7817cbd699b2fd922fbd570356` | B startup logging + same scanner correction |
+| `b/p0-lse-audit` | `f060664389d6935b14872183c0bd891dfb3287e1` | B review and earlier r25 audit |
+
+No PR is open. No upstream push, protected-branch change, force-push, or branch deletion has occurred. Local Git clone/push is unavailable in this environment; commits were made through the GitHub contents API. Do not imply a local merge or push occurred.
 
 ## Task board
 
-| Priority | Owner | Status | Evidence / blocker |
-| --- | --- | --- | --- |
-| P0: establish fork-only workflow and branches | A | Done | Branches above; local clone unavailable, so local merge workflow is not yet available. |
-| P0: review A work and scan every AArch64 ELF/PE in the whole generated tool | B | Pending | No B review or complete artifact scan has been added to `team/`. |
-| P1 Track 1: log per-process Bionic preload presence | A | Implemented in source; CI and device verification pending | `execshim.c` logs PID/PPID, comm, executable and whether `liblse_emu.so` is mapped in `/proc/self/maps`. |
-| P1 Track 1: harden LSE-Emu SIGILL handler / internal startup records | B | Pending review/work | `tools/linuxfs/lse-emu/lse_emu.c` and its emulator-specific tests remain unchanged by A. |
-| P1 Track 2: rebuild Proton/Wine/FEX for ARMv8-A and scan output | B | Pending | No source-built selectable WCP produced in this session. |
-| P2: DELTARUNE reaches gameplay | A+B | Blocked on P1/device run | No phone is available to this agent. |
-| P3: Steam UI profiling | A | Not started | Must wait for stable P1/P2 baseline. |
-| P4: Adreno 610 Vulkan/DXVK/VKD3D profile | A+B | Not started | Existing user evidence does not include a DXVK initialization log. |
-| P5: reliability, UX and upstream sync | A+B | Not started | Upstream snapshot exists; regular merges are deferred until review and passing CI. |
+| Work | Owner | Status | Evidence / remaining gate |
+|---|---|---|---|
+| Per-process preload mapping proof | A | Implemented; B reviewed older A head | `execshim` logs PID/PPID/comm/exe/cmdline/LSE_EMU/lse_mapped. Current A head still needs a fresh review of the complete diff. |
+| LSE-Emu startup outcomes | B | Implemented; QEMU passed | Real `lse_emu.c` now logs disabled-env/has-atomics/sigaction-failed/enabled and process metadata. |
+| Mixed ELF/PE scanner | A | Implemented; QEMU passed on B | Checks ELF e_machine / PE COFF Machine before trusting objdump. AMD64 0x8664 hybrids are skipped as AArch64. |
+| r36 artifact audit | A | Partial mnemonic audit; hard LSE confirmed | See `team/reviews/r36-binary-audit.md`. The entire mnemonic scan is not complete. |
+| Proton/Wine/FEX source rebuild | B | Not built | r36 still packages downloaded prebuilt WCPs. New source-built WCP still required. |
+| Device validation | Owner | Not performed | Need SM6115 logs and explicit r36 test beside r104. |
+| DELTARUNE reaches gameplay | A+B | Blocked on device | No local phone access/logs. |
+| DXVK/VKD3D/Adreno profile | A+B | Not diagnosed | Prior session did not reach DXVK initialization. |
 
-## Current source change
+## CI and artifact evidence
 
-- Commit `d4a4c8f1240db35ab9c5eb015b7c7fa4e9175126` changes `tools/bionic-runtime/execshim.c`. The existing `bind_libc` constructor now also writes an `execshim` record to `LSE_EMU_LOG`. It checks `/proc/self/maps` for `liblse_emu.so`, so `lse_mapped=1` is evidence that the library is mapped in that process, not merely named in an environment variable.
-- Commit `38652515000e69c3e4e9a258b9b27545cc2a4b37` documents the meaning and limits of that record in `docs/arm-v8.0-steam-client.md`.
-- Commit `90c8e6bd195bfa6a9da1cddd44a036204b3e2ca3` adds `phone-main`, `upstream-sync`, `a/**` and `b/**` to the LSE workflow's push branch filter.
-- A temporary attempt by A to edit emulator-owned C/test files was reverted in subsequent commits to respect the hard ownership split. Their final blobs match the base branch; B owns future edits to those files.
+- QEMU LSE run `48565028780`: pass, 21 tests, after the B startup-log C patch was applied. Branch B at that run: `9a2fb974253b90486e6dcaff7e2e9881399f4bfd`.
+- QEMU scanner/PE-machine regression run `48569444755`: pass on B head `bed85ff09dca3a7817cbd699b2fd922fbd570356`. It includes the same scanner/test files now present on A.
+- Bionic build run `48564993030`: pass on C source commit `5b6ae9b88d07f5366e07a2e74d18a00d91d36ee3`; both `build` and `dinput-wine-smoke` passed.
+- Artifact ID `16414742028`: `DroidDeck-Bionic-14.1-r36-aarch64.tar.xz`, 188 MB. Artifact ZIP SHA-256: `fe6058e0354d46c8d19fa42af55bd01098307e981ac5c67eca823d6376c97e27`. Inner tool archive SHA-256: `02478eed4a49b44e32827dbcac8c6e36f47c2a5d073a966ecdc52c8451defa64`.
+- Run/artifact: https://github.com/certier/DroidDeck/actions/runs/48564993030
+- QEMU: https://github.com/certier/DroidDeck/actions/runs/48565028780
+- Scanner tests: https://github.com/certier/DroidDeck/actions/runs/48569444755
 
-## CI and build evidence
+r36 is a **CI-tested diagnostic candidate**, not a phone-validated or LSE-free compatibility release. Keep r104 installed and select r36 explicitly for a controlled test.
 
-- The Bionic build workflow run `48558996720` (run #29, head commit `d4a4c8f1240db35ab9c5eb015b7c7fa4e9175126`) completed successfully. Both `build` and `dinput-wine-smoke` jobs passed. The build compiled `execshim.c` and produced `DroidDeck-Bionic-14.1-r29-aarch64.tar.xz` (188 MB), plus the runtime pack archive. Artifact ID `16413255165`; artifact ZIP digest `25420e8461160dbd4706e7d8254d68693e3ddbde42db640757baec253c316427`. The tool archive is available from the Actions run; it is not a device-tested release.
-- The QEMU LSE regression workflow has no run attached to the latest branch tip. The build workflow's success is **not** evidence that the emulator's QEMU tests or Wine signal behavior passed.
-- A separate branch, `bionic-armv8-lse-clean`, had a Bionic build failure in run `48419185966`: `tools/bionic-runtime/build.sh: Permission denied`, exit code 126. Its tree records that script as mode `100644`. The A branch inherits mode `100755` from `armv8.0-support`; this separate failure was not edited by A. Its `dinput-wine-smoke` job passed.
-- No APK was built in this session. A Bionic compatibility-tool artifact was built as detailed above.
+## r36 binary audit (partial; do not overstate)
 
-## Runtime and versioning facts
+- Exact artifact was downloaded/unpacked. Version file: `1796912098 DroidDeck-Bionic-14.1-r36`.
+- Binary headers: 381 AArch64 ELF (machine 183), 855 ARM64 PE (0xAA64), 11 AMD64 PE (0x8664), 849 i386 PE (0x014c).
+- Executable-section encoding screen: 279 candidate paths / 237 unique payload hashes / 2,753 candidate words (776 AMO + 1,977 CAS-class). These are not all real instructions.
+- Mnemonic section scan: 453/476 sections completed; 271 hits in completed sections; 23 sections remain unresolved (21 timeouts, 2 output decode errors).
+- Separately completed the FEX ARM64 PE `libwow64fex.dll` .text disassembly: 305 LSE mnemonic hits. At least one direct LSE instruction, `ldaddal w9,w8,[x8]`, is at .text VA `0x180003578`, with no local HWCAP/LL-SC fallback. This is a hard LSE hazard in the currently shipped FEX host DLL.
+- Several other modules contain LSE mnemonics in compiler outlined-atomic helpers. Sampled ntdll/winebus/wineserver/libexecshim paths have feature checks and LL/SC fallback; do not classify every LSE mnemonic as an unconditional requirement without function-level triage.
+- `libarm64ecfex.dll` is PE 0x8664 (AMD64/ARM64EC hybrid), not an ordinary AArch64 PE. The scanner now uses the PE Machine field and avoids false disassembly as AArch64.
 
-- The Bionic launcher currently prepends the LSE library to its preload list only on CPUs whose reported `Features:` lines include a core without `atomics`; it exports `LSE_EMU`, `LSE_EMU_PATCH`, `LSE_EMU_STATS` and `LSE_EMU_LOG` defaults. A did not change this behavior or the patch default.
-- The existing emulator's own `start` log is emitted only after its constructor has passed early returns. This means its own log alone may not identify a process where the emulator was loaded but disabled or initialization failed. B should review an all-process startup record and corresponding tests in its owned C file.
-- `tools/bionic-runtime/build.sh` names archives using `DroidDeck-Bionic-14.1-r${BUILD_NUMBER}` and writes a timestamp plus tool name to the tool's `version` file.
-- The app reads the second token of that version file as the Proton version and enumerates compatibility-tool directories using a lexicographic directory-name sort. No numeric comparison of `r25`, `r27` and `r104` was found in the inspected app code. The newly built archive is r29, lower than the phone's r104 label; no numeric version sort was found in the inspected app code. Actual Steam selection/list order on the phone is **UNVERIFIED**; retain the existing r104 tool and select the test tool explicitly.
+Full details and caveats: `team/reviews/r36-binary-audit.md`.
+
+## Track 2 source-build investigation
+
+- r36 `build.sh` still downloads Proton/Wine WCP and FEX WCP; it does not rebuild those source trees.
+- FEX pin in r36 is `FEXCore-2611.1-unix.wcp`, SHA-256 `caca997e5e077feb5d9b7cf0f2c680cd93b442278903e3f3e7b1bd9cd544770c`.
+- FEX 2611.1 CMake defaults `TUNE_CPU=native`; the GN8 workflow uses FEX 2611.1 + GameNative gn-8 but does not explicitly provide an ARMv8 baseline or disable native tuning.
+- Proposed B experiment: `TUNE_CPU=none`, plus `-march=armv8-a -mno-outline-atomics` in C and C++ flags for ARM64/ARM64EC DLLs and the Android UnixLib. This is a proposal only; output must be built and scanned. Keep FEX JIT's runtime host-feature dispatch and LL/SC fallback unchanged.
+- Wine/Proton source requires matching explicit baseline flags in its ARM64EC/AArch64 configure/build paths. No rebuilt Wine/Proton layer exists yet.
+
+See `team/handoff-A-to-B.md` for the precise request to B.
 
 ## Device evidence and blockers
 
-Device facts below are from the owner's team prompt, not a new device test:
-- Snapdragon 662 / SM6115, ARMv8.0, no `atomics` feature in `/proc/cpuinfo`; Adreno 610 (KGSL `Adreno610v1`).
-- Prior Bionic session reported `winedevice.exe` SIGILL at `wineusb.sys+0x113fc`, instruction `swpal x8, x8, [x9]`; `liblse_emu.so` was observed only in `libddexec.so`, not a Wine process.
-- The user prompt explicitly says DXVK was not reached; any DXVK 2.x diagnosis remains **UNDIAGNOSED**.
+Device details here are from the owner's project instructions, not a new device test: Snapdragon 662 / SM6115, ARMv8.0, no `atomics`, Adreno 610. The old r104 session reported `winedevice.exe` SIGILL at `wineusb.sys+0x113fc`, instruction `swpal x8,x8,[x9]`, while `liblse_emu.so` was observed only in `libddexec.so`, not the Wine process. The r25/r36 archives do not contain `wineusb.sys`; do not conflate that r104 module with r36 `winebus.sys`.
 
-No raw phone archives were attached in this task and no phone test has been performed. Required files for the next device run: `session.log`, `droiddeck-bionic.log`, `lse_emu.log`, `device.txt`, and `clocks.log`.
+No r36 device logs are available. Required next-run files: `session.log`, `droiddeck-bionic.log`, `lse_emu.log`, `device.txt`, and `clocks.log`. Correlate execshim and LSE-Emu records by PID. Device validation must prove the emulator is mapped in every native Wine process and that signal handling works.
 
 ## Merge gate
 
-Do not merge A's branch into `phone-main` until its relevant CI passes and B writes an approving review under `team/reviews/`. The current branch is not approved and is not merged. Never create a PR.
+- B approved an earlier A process-proof head (`f71f88c9`), but current A adds mixed-architecture scanner code/tests and the r36 audit/handoff; a fresh review of current A head `733ba119` is required.
+- B's scanner/QEMU run `48569444755` passes the current PE-machine check and tests. B still needs to review the r36 audit and execute the source rebuild plan.
+- Do not merge A or B into `phone-main` until the current full diffs have been reviewed and relevant CI passes. No PRs. Keep r104 as rollback.
