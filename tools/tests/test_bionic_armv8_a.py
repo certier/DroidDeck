@@ -1,12 +1,14 @@
+import struct
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bionic-runtime"))
 from check_armv8_a import (architecture_from_header, is_aarch64_architecture,
-                           parse_lse_instructions, run_objdump)
+                           is_aarch64_module, parse_lse_instructions, run_objdump)
 
 
 class Armv8BaselineOpcodeTest(unittest.TestCase):
@@ -27,14 +29,31 @@ class Armv8BaselineOpcodeTest(unittest.TestCase):
         self.assertFalse(is_aarch64_architecture("i386:x86-64"))
 
 
-    def test_run_objdump_skips_amd64_before_disassembly(self):
-        header = "sample.dll: file format coff-x86-64\narchitecture: i386:x86-64"
-        completed = subprocess.CompletedProcess(
-            ["llvm-objdump", "-f", "sample.dll"], 0, header, ""
-        )
-        with patch("check_armv8_a.subprocess.run", return_value=completed) as run:
-            self.assertIsNone(run_objdump("llvm-objdump", Path("sample.dll")))
-            self.assertEqual(run.call_count, 1)
+    @staticmethod
+    def make_pe(path, machine):
+        image = bytearray(0x86)
+        image[:2] = b"MZ"
+        struct.pack_into("<I", image, 0x3C, 0x80)
+        image[0x80:0x84] = b"PE\0\0"
+        struct.pack_into("<H", image, 0x84, machine)
+        path.write_bytes(image)
+        return path
+
+    def test_pe_machine_field_is_authoritative_for_aarch64(self):
+        with tempfile.TemporaryDirectory() as directory:
+            amd64 = self.make_pe(Path(directory) / "arm64ec-hybrid.dll", 0x8664)
+            arm64 = self.make_pe(Path(directory) / "arm64.dll", 0xAA64)
+            self.assertFalse(is_aarch64_module(amd64))
+            self.assertTrue(is_aarch64_module(arm64))
+
+    def test_run_objdump_skips_amd64_pe_before_trusting_llvm_label(self):
+        # llvm-objdump 17 can label this class of 0x8664 hybrid PE as
+        # architecture:aarch64 due to ARM64EC metadata. Never invoke it.
+        with tempfile.TemporaryDirectory() as directory:
+            amd64 = self.make_pe(Path(directory) / "libarm64ecfex.dll", 0x8664)
+            with patch("check_armv8_a.subprocess.run") as run:
+                self.assertIsNone(run_objdump("llvm-objdump", amd64))
+                run.assert_not_called()
 
     def test_objdump_header_without_architecture_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "did not report an architecture"):
