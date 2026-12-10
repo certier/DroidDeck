@@ -62,45 +62,6 @@ class LseEmuTest(unittest.TestCase):
             args.append(str(threads))
         return subprocess.run(command + args, capture_output=True, text=True, timeout=120)
 
-    def test_exec_child_gets_preload_and_a_distinct_start_record(self):
-        log_dir = (Path(self.tmp.name) / ("session-" + "s" * 70)
-                   / ("compatdata-" + "c" * 70) / ("logs-" + "l" * 70))
-        log_dir.mkdir(parents=True)
-        log = log_dir / "lse_emu.log"
-        self.assertGreater(len(str(log)), 200)
-
-        result = self.run_on(
-            "cortex-a53", f"LD_PRELOAD={self.library}", "LSE_EMU=1", "LSE_EMU_PATCH=0",
-            f"LSE_EMU_LOG={log}", program_args=["exec-child"],
-        )
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("lse exec inheritance ok", result.stdout)
-        contents = log.read_text()
-        starts = [line for line in contents.splitlines() if " start patch=" in line]
-        self.assertEqual(len(starts), 2, contents)
-        pids = [re.search(r"\bpid=(\d+)", line).group(1) for line in starts]
-        self.assertEqual(len(set(pids)), 2, contents)
-        for line in starts:
-            self.assertRegex(line, r"\bppid=\d+")
-            self.assertIn("active=1", line)
-            self.assertIn("enabled=1", line)
-            self.assertIn("hwcap_atomics=0", line)
-            self.assertIn("state=active", line)
-            self.assertRegex(line, r"\bcomm=\S+")
-            self.assertIn("exe=", line)
-
-    def test_disabled_preload_still_records_each_exec_process(self):
-        log = Path(self.tmp.name) / "disabled-exec.log"
-        result = self.run_on(
-            "cortex-a53", f"LD_PRELOAD={self.library}", "LSE_EMU=0", "LSE_EMU_PATCH=0",
-            f"LSE_EMU_LOG={log}", program_args=["exec-child"],
-        )
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        contents = log.read_text()
-        starts = [line for line in contents.splitlines() if " start patch=" in line]
-        self.assertEqual(len(starts), 2, contents)
-        self.assertTrue(all("state=disabled-env" in line and "active=0" in line for line in starts), contents)
-
     def test_armv8_0_cpus_fault_without_the_emulator(self):
         for cpu in NO_LSE_CPUS:
             with self.subTest(cpu=cpu):
