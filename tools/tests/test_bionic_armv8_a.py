@@ -1,3 +1,4 @@
+import subprocess
 import sys
 import unittest
 from unittest.mock import patch
@@ -28,7 +29,7 @@ class Armv8BaselineOpcodeTest(unittest.TestCase):
 
     def test_run_objdump_skips_amd64_before_disassembly(self):
         header = "sample.dll: file format coff-x86-64\\narchitecture: i386:x86-64"
-        completed = __import__("subprocess").CompletedProcess(
+        completed = subprocess.CompletedProcess(
             ["llvm-objdump", "-f", "sample.dll"], 0, header, ""
         )
         with patch("check_armv8_a.subprocess.run", return_value=completed) as run:
