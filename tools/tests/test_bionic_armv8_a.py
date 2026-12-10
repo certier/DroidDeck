@@ -3,10 +3,31 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "bionic-runtime"))
-from check_armv8_a import parse_lse_instructions
+from check_armv8_a import (architecture_from_header, is_aarch64_architecture,
+                           parse_lse_instructions)
 
 
 class Armv8BaselineOpcodeTest(unittest.TestCase):
+
+    def test_aarch64_elf_and_arm64_pe_architectures_are_selected(self):
+        elf = "sample.so: file format elf64-littleaarch64\\narchitecture: aarch64"
+        pe = "sample.dll: file format coff-arm64\\narchitecture: arm64"
+        self.assertEqual(architecture_from_header(elf), "aarch64")
+        self.assertEqual(architecture_from_header(pe), "arm64")
+        self.assertTrue(is_aarch64_architecture("aarch64"))
+        self.assertTrue(is_aarch64_architecture("arm64"))
+
+    def test_amd64_pe_and_x86_64_elf_are_skipped(self):
+        amd64_pe = "sample.dll: file format coff-x86-64\\narchitecture: i386:x86-64"
+        x86_elf = "sample.so: file format elf64-x86-64\\narchitecture: i386:x86-64"
+        self.assertEqual(architecture_from_header(amd64_pe), "i386:x86-64")
+        self.assertEqual(architecture_from_header(x86_elf), "i386:x86-64")
+        self.assertFalse(is_aarch64_architecture("i386:x86-64"))
+
+    def test_objdump_header_without_architecture_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "did not report an architecture"):
+            architecture_from_header("sample.dll: file format coff-x86-64")
+
     def test_all_lse_atomic_families_and_aliases_are_rejected(self):
         mnemonics = [
             "cas", "casa", "casal", "casl", "casp", "caspa", "caspal", "caspl",
