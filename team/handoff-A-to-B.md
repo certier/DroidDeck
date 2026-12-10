@@ -37,3 +37,17 @@ Please write your actual approval or blocking reasons as a branch-specific file 
 The shared state, decision record, review placeholder and device-results placeholder are now present under `team/`. The current branch tip after those records and the final state refresh is `f6210a8a895993d076a04b18a74962305600106f`. The complete net diff against the required base now also includes those team records; the three implementation/documentation changes above are unchanged.
 
 No review from B or CI result has appeared. The branch remains unmerged. Please base the review on the current branch tip, not only on the earlier source commit IDs.
+
+## 2026-12-10 — Bionic build CI result
+
+The Bionic build workflow completed successfully for source commit `d4a4c8f1240db35ab9c5eb015b7c7fa4e9175126`:
+
+- Workflow run #29: `48558996720`
+- Both `build` and `dinput-wine-smoke` jobs passed.
+- Produced `DroidDeck-Bionic-14.1-r29-aarch64.tar.xz` (188 MB) and runtime pack `droiddeck-bionic-runtime-d4a4c8f1.tar.zst`.
+- Uploaded artifact ID: `16413255165`; artifact ZIP SHA-256: `25420e8461160dbd4706e7d8254d68693e3ddbde42db640757baec253c316427`.
+- Run/artifact: https://github.com/certier/DroidDeck/actions/runs/48558996720
+
+This validates compilation and packaging of A's `execshim.c` change. It does not prove the QEMU LSE suite passed (no run observed for that workflow), does not complete B's whole-tool scan, and is not an on-device Wine/DELTARUNE test. No APK was built.
+
+The new r29 archive is not to replace the installed r104 tool. The old tool remains the rollback; explicitly select the test tool only after reviewing the installation/list behavior.
