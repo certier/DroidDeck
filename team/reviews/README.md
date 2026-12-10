@@ -9,8 +9,8 @@ A handoff, audit report, or automated test result is not an approval.
 Agent B approved the older A head `f71f88c9` in
 `team/reviews/a-armv8-process-proof-logging.md` on B's branch. That approval
 does not cover the later mixed-architecture scanner implementation, PE
-COFF-machine test changes, or the r36 binary audit/handoff now included in A
-HEAD `b056d208`. A fresh full-diff review is required before integration.
+COFF-machine test changes, or the r36 binary audit/handoff now included in the current A branch. A
+fresh full-diff review is required before integration.
 
 The r36 binary findings are documented in
 `team/reviews/r36-binary-audit.md`. This is an audit report, not a merge
