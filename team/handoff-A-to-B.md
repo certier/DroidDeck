@@ -141,3 +141,45 @@ Please:
 
 This handoff is not approval of the new FEX/Wine layer. It requests source
 build and evidence before integration.
+
+## 2026-12-10 15:20 Africa/Algiers — ARM64EC / ARM64X scanner guard
+
+A added a second synthetic-PE test to ensure machine values 0xA641
+(ARM64EC) and 0xA64E (ARM64X) are not treated as pure AArch64 images.
+The current A scanner rejects non-0xAA64 PE machine types before calling
+objdump. Commit: `b024d9306b09e05f762d65bb2d0892435a8dac18`.
+
+QEMU workflow run `48576693317` on that commit passed. The job reports
+`Ran 20 tests in 4.549s`, `OK`. This is the latest scanner/QEMU result;
+it supersedes the earlier 22-test count because one disabled-env test is
+conditionally skipped in this workflow environment.
+
+### Wine/Proton cross-compiler flags: verified source contract
+
+The external source script
+`The412Banner/proton-wine/build-scripts/build-step-arm64ec.sh` separates
+the compile targets:
+
+- NDK AArch64 Unix/ELF side: `CC/CXX` target
+  `aarch64-linux-android28`; `CFLAGS` and `CXXFLAGS` are assigned from
+  `C_OPTS`.
+- MinGW ARM64EC PE side: `--with-mingw=clang`; the script comment and
+  configure workflow state that `CROSSCFLAGS` reaches the PE side.
+
+Therefore the first no-LSE source experiment must propagate the baseline
+separately to all three variables:
+`CFLAGS`, `CXXFLAGS`, and `CROSSCFLAGS`. Do not set ARM target flags
+globally in a way that contaminates host-side build tools. This is the
+specific Wine script at branch `proton_11.0`, script commit/blob
+`f1dbb677c4973191b21cec405c2a8391f4248abd`.
+
+Suggested initial experiment:
+```bash
+C_OPTS="-g0 -O2 -march=armv8-a -mno-outline-atomics"
+export CFLAGS="$C_OPTS"
+export CXXFLAGS="$C_OPTS"
+export CROSSCFLAGS="-g0 -O2 -march=armv8-a -mno-outline-atomics"
+```
+
+Keep other platform-specific options already present in the build script.
+This is a targeted build experiment, not yet a verified Wine patch.
