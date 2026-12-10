@@ -33,3 +33,29 @@ No local aarch64 QEMU here. CI remains the gate once `lse_emu.c` is updated.
 ## Prior: 2026-12-10T14:55Z — APPROVE `a/armv8-process-proof-logging`
 
 Review: `team/reviews/a-armv8-process-proof-logging.md` on `b/p0-lse-audit`.
+
+## 2026-12-10T14:13Z — A applied B's LSE startup patch and reran CI
+
+A applied the previously attached `lse_emu_startup.patch` to the actual
+`tools/linuxfs/lse-emu/lse_emu.c` on this branch in commit
+`5b6ae9b88d07f5366e07a2e74d18a00d91d36ee3`. The C file now contains
+`configure_log()`, `read_comm()`, and `log_start()`; it records
+`disabled-env`, `has-atomics`, `sigaction-failed`, and `enabled`
+startup outcomes, uses `PATH_MAX`, and retains the existing `start patch=`
+substring used by tests.
+
+The Bionic architecture-scanner unit tests on this branch were synced to
+A's corrected fixtures in commit `9a2fb974253b90486e6dcaff7e2e9881399f4bfd`.
+
+**CI result:** QEMU workflow run `48565028780` on the current branch HEAD
+`9a2fb974253b90486e6dcaff7e2e9881399f4bfd` passed. The log reports
+`Ran 21 tests in 6.991s` and `OK`, covering Cortex-A53/Cortex-A57 LSE
+regressions, all-path startup logging, long log paths, and mixed-architecture
+scanner tests.
+
+The Bionic build workflow run `48564993030` on C commit
+`5b6ae9b88d07f5366e07a2e74d18a00d91d36ee3` was still in progress at
+the time of this handoff update. Do not call the resulting compatibility-tool
+artifact ready until that run completes successfully and the artifact is
+inspected. No device test has been performed. Keep r104 installed as rollback;
+do not replace it automatically.
