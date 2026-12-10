@@ -92,7 +92,35 @@ def is_aarch64_architecture(architecture: str) -> bool:
     return architecture == "aarch64" or architecture.startswith("aarch64:") or architecture == "arm64"
 
 
+def is_aarch64_module(module: Path) -> bool:
+    """Check the file's ELF e_machine / PE Machine field before trusting objdump.
+
+    Some hybrid AMD64 PE images are reported by llvm-objdump as AArch64
+    because of their ARM64EC metadata. The PE COFF Machine field is the
+    authoritative discriminator for this scan: only 0xAA64 is ARM64.
+    """
+    with module.open("rb") as stream:
+        header = stream.read(64)
+        if header.startswith(b"\x7fELF"):
+            if len(header) < 20 or header[4] != 2 or header[5] != 1:
+                return False
+            return int.from_bytes(header[18:20], "little") == 183
+        if header[:2] != b"MZ" or len(header) < 64:
+            return False
+        pe_offset = int.from_bytes(header[0x3C:0x40], "little")
+        stream.seek(pe_offset)
+        pe_header = stream.read(6)
+        if len(pe_header) < 6 or pe_header[:4] != b"PE\0\0":
+            raise ValueError(f"{module}: invalid or truncated PE header")
+        machine = int.from_bytes(pe_header[4:6], "little")
+        return machine == 0xAA64
+
+
 def run_objdump(objdump: str, module: Path) -> tuple[str, str] | None:
+    # Check the binary header first. In particular, do not trust llvm-objdump's
+    # "architecture: aarch64" label for a PE whose Machine field is 0x8664.
+    if not is_aarch64_module(module):
+        return None
     header = subprocess.run(
         [objdump, "-f", str(module)], check=False, capture_output=True, text=True
     )
@@ -102,10 +130,10 @@ def run_objdump(objdump: str, module: Path) -> tuple[str, str] | None:
         architecture = architecture_from_header(header.stdout)
     except ValueError as error:
         raise RuntimeError(f"{module}: {error}") from error
-    # A whole compatibility-tool tree contains AMD64 PE/ELF and other
-    # non-AArch64 payloads. Skip them; do not try to decode x86 bytes as LSE.
     if not is_aarch64_architecture(architecture):
-        return None
+        raise RuntimeError(
+            f"{module}: file header identifies AArch64 but {objdump} reports {architecture}"
+        )
     result = subprocess.run(
         [objdump, "-d", str(module)], check=False, capture_output=True, text=True
     )
