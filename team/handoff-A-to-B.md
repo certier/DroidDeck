@@ -183,3 +183,17 @@ export CROSSCFLAGS="-g0 -O2 -march=armv8-a -mno-outline-atomics"
 
 Keep other platform-specific options already present in the build script.
 This is a targeted build experiment, not yet a verified Wine patch.
+
+### Local compiler flag sanity check (not a source build)
+
+A compiled a minimal __atomic_fetch_add test with local Clang 17 for:
+- aarch64-w64-mingw32
+- arm64ec-windows-msvc
+- aarch64-linux-gnu
+
+With -march=armv8-a -mno-outline-atomics, all three outputs used
+LDAXR/STLXR and had no LSE mnemonic in that function. This confirms the
+flag spelling is accepted by this Clang and has the expected effect on a
+small builtin-atomic test. It does **not** validate the exact llvm-mingw/NDK
+versions or any full FEX/Wine output; keep the build artifact scan as the
+acceptance gate.
