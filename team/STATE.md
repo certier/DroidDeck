@@ -1,9 +1,9 @@
 # Team state
 
-Last updated: 2026-12-10 14:27 Africa/Algiers
+Last updated: 2026-12-10
 Active integration branch: `phone-main`
 Current Agent-A branch: `a/armv8-process-proof-logging`
-Current Agent-A HEAD: `38652515000e69c3e4e9a258b9b27545cc2a4b37`
+Current Agent-A HEAD: `2e61e66498859162021f8d7ef58ab1c660b6b277`
 
 ## Repository setup
 
@@ -14,6 +14,8 @@ Current Agent-A HEAD: `38652515000e69c3e4e9a258b9b27545cc2a4b37`
   - `.github/workflows/lse-emu.yml`
   - `docs/arm-v8.0-steam-client.md`
   - `tools/bionic-runtime/execshim.c`
+  - `team/STATE.md`, `team/DECISIONS.md`, `team/handoff-A-to-B.md`
+  - `team/reviews/README.md`, `team/DEVICE_RESULTS/README.md`
 - `team/` did not exist on the initial `armv8.0-support` tree. This file establishes the shared state for this work.
 - A local clone could not be obtained because the execution environment could not resolve `github.com`. GitHub's repository API was used to create branches and commits. A temporary metadata-only Git repository was used to verify `git remote -v`: the upstream fetch URL was `https://github.com/Droid-Deck/DroidDeck.git` and its push URL was `DISABLED_NO_PUSH`. No Git push was made.
 - `main`, `armv8.0-support`, and `bionic-armv8-lse-clean` were not modified. No force push, history rewrite, branch deletion, issue, comment, or PR was performed.
