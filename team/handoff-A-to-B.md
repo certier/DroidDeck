@@ -83,10 +83,12 @@ Mnemonic pass: 453 of 476 candidate sections completed and produced 271
 mnemonic hits. 23 remain unresolved (21 timeouts, 2 parser decode errors).
 Separately, a full .text disassembly of
 `files/lib/wine/aarch64-windows/libwow64fex.dll` (PE 0xAA64) completed and
-found 305 LSE mnemonics. One direct, ordinary-flow `ldaddal` is at
-`0x180003578`, with no nearby HWCAP/LL-SC fallback. This is a real native
-LSE blocker in the shipped FEX host DLL. `libarm64ecfex.dll` is machine
-0x8664 and must not be counted as AArch64.
+found 305 LSE mnemonics. One direct `ldaddal` is at
+`0x180003578`, with no nearby HWCAP/LL-SC fallback. This is a potential
+SIGILL site on a no-LSE CPU; the full caller path was not proven, so a higher-
+level guard is not ruled out. Keep runtime emulation enabled until this is
+proven unreachable or the DLL is rebuilt and rescanned. `libarm64ecfex.dll`
+is machine 0x8664 and must not be counted as AArch64.
 
 Some other hits (sampled ntdll, winebus, wineserver, libexecshim) show the
 compiler outlined-atomic pattern: HWCAP feature test + LL/SC fallback +
