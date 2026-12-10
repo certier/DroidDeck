@@ -59,3 +59,23 @@ the time of this handoff update. Do not call the resulting compatibility-tool
 artifact ready until that run completes successfully and the artifact is
 inspected. No device test has been performed. Keep r104 installed as rollback;
 do not replace it automatically.
+
+## 2026-12-10T14:17Z — Bionic r36 build completed successfully
+
+Build workflow `48564993030` (run #36) for C source commit
+`5b6ae9b88d07f5366e07a2e74d18a00d91d36ee3` completed with
+`build=success` and `dinput-wine-smoke=success`.
+
+Produced:
+- `DroidDeck-Bionic-14.1-r36-aarch64.tar.xz` (188 MB)
+- Actions artifact ID `16414742028`
+- Artifact ZIP size: 297,117,059 bytes
+- Artifact ZIP SHA-256:
+  `fe6058e0354d46c8d19fa42af55bd01098307e981ac5c67eca823d6376c97e27`
+- Run: https://github.com/certier/DroidDeck/actions/runs/48564993030
+
+Together with QEMU run `48565028780` (21 tests, PASS), this establishes
+CI build and QEMU test success for the new all-path startup logging change.
+It is still not a phone-tested release. No source-built ARMv8-A Proton/Wine/FEX
+WCP exists yet; the r36 archive still packages the pinned prebuilt layer.
+Retain r104 as rollback and explicitly select r36 for a controlled device test.
