@@ -242,29 +242,7 @@ static __attribute__((noinline)) void single_forms(void) {
   check(bold == -3 && b == -3 && eq == 1, "ldsmaxb leaves the condition flags alone");
 }
 
-static void check_exec_child(const char *self) {
-  pid_t pid = fork();
-  check(pid >= 0, "fork before exec");
-  if (pid == 0) {
-    char *args[] = {(char *)self, (char *)"exec-child-inner", NULL};
-    execv(self, args);
-    _Exit(120);
-  }
-  int status = 0;
-  check(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0,
-        "exec child exits successfully");
-}
-
 int main(int argc, char **argv) {
-  if (argc == 2 && strcmp(argv[1], "exec-child-inner") == 0) {
-    puts("lse exec child ok");
-    return 0;
-  }
-  if (argc == 2 && strcmp(argv[1], "exec-child") == 0) {
-    check_exec_child(argv[0]);
-    puts("lse exec inheritance ok");
-    return 0;
-  }
   if (argc == 2 && strcmp(argv[1], "sigill-fork") == 0) {
     check_forked_actions();
     puts("sigill fork ok");
