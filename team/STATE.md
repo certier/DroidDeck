@@ -11,7 +11,7 @@ Updated: 2026-12-10 15:16 Africa/Algiers
 | `bionic-armv8-lse-clean` | `46ed37924b79ff5a4dc3b2ca3b217eda08f10aa3` | untouched |
 | `phone-main` | `7e6c17999c1cdb05ac3e9c4afcf4e35d0b1aeaa3b` | integration branch, unchanged/not merged |
 | `upstream-sync` | `de9c8ededf9145c8ba3acd1647c61aa787dca043` | upstream snapshot, not merged |
-| `a/armv8-process-proof-logging` | `1f9275cb56e9836ea57805ba578b26ca09bd1620` | A work + scanner correction + r36 audit/handoff |
+| `a/armv8-process-proof-logging` | current A work branch | scanner correction + r36 audit/handoff |
 | `b/lse-startup-log` | `bed85ff09dca3a7817cbd699b2fd922fbd570356` | B startup logging + same scanner correction |
 | `b/p0-lse-audit` | `f060664389d6935b14872183c0bd891dfb3287e1` | B review and earlier r25 audit |
 
@@ -72,6 +72,6 @@ No r36 device logs are available. Required next-run files: `session.log`, `droid
 
 ## Merge gate
 
-- B approved an earlier A process-proof head (`f71f88c9`), but current A adds mixed-architecture scanner code/tests and the r36 audit/handoff; a fresh review of current A head `1f9275cb` is required.
+- B approved an earlier A process-proof head (`f71f88c9`), but current A adds mixed-architecture scanner code/tests and the r36 audit/handoff; a fresh review of the complete current A branch diff is required.
 - B's scanner/QEMU run `48569444755` passes the current PE-machine check and tests. B still needs to review the r36 audit and execute the source rebuild plan.
 - Do not merge A or B into `phone-main` until the current full diffs have been reviewed and relevant CI passes. No PRs. Keep r104 as rollback.
