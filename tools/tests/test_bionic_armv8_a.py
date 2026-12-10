@@ -28,7 +28,7 @@ class Armv8BaselineOpcodeTest(unittest.TestCase):
 
 
     def test_run_objdump_skips_amd64_before_disassembly(self):
-        header = "sample.dll: file format coff-x86-64\\narchitecture: i386:x86-64"
+        header = "sample.dll: file format coff-x86-64\narchitecture: i386:x86-64"
         completed = subprocess.CompletedProcess(
             ["llvm-objdump", "-f", "sample.dll"], 0, header, ""
         )
