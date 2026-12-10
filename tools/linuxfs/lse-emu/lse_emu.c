@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <limits.h>
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <sys/auxv.h>
@@ -542,7 +543,7 @@ static int add_str(char *b, int n, const char *s);
 static int add_dec(char *b, int n, unsigned long v);
 
 static volatile int logon;
-static char logpath[200] = "/tmp/lse_emu.log";
+static char logpath[PATH_MAX] = "/tmp/lse_emu.log";
 static unsigned long st_traps, st_patched, st_failed;
 
 static void logwrite(const char *b, int n) {            // raw syscalls, O_APPEND: safe from the handler
@@ -1118,6 +1119,57 @@ static void disable_early(void) {
     if (restored == 0) active = 0;
 }
 
+
+/* Configure LSE_EMU_LOG before any early return so disabled/failed inits
+   still leave a process record when logging is requested. */
+static void configure_log(void) {
+    const char *lg = getenv("LSE_EMU_LOG");
+    logon = 0;
+    if (!lg || !lg[0] || lg[0] == '0') return;
+    if (lg[0] == '/') {
+        size_t l = strlen(lg);
+        if (l >= sizeof logpath) return;  /* refuse truncated paths */
+        memcpy(logpath, lg, l + 1);
+    } else {
+        static const char def[] = "/tmp/lse_emu.log";
+        memcpy(logpath, def, sizeof def);
+    }
+    logon = 1;
+}
+
+static void read_comm(char *out, size_t n) {
+    out[0] = 0;
+    if (n == 0) return;
+    long fd = sc(SYS_openat, -100, (long)"/proc/self/comm", O_RDONLY | O_CLOEXEC, 0, 0, 0);
+    if (fd < 0) { memcpy(out, "unknown", 8); return; }
+    long got = sc(SYS_read, fd, (long)out, (long)(n - 1), 0, 0, 0);
+    sc(SYS_close, fd, 0, 0, 0, 0, 0);
+    if (got <= 0) { memcpy(out, "unknown", 8); return; }
+    while (got > 0 && (out[got - 1] == '\n' || out[got - 1] == '\r')) got--;
+    out[got] = 0;
+    if (!out[0]) memcpy(out, "unknown", 8);
+}
+
+/* Emit one start line for every process that loads the library when logging
+   is on. Keeps the "start patch=" substring for existing QEMU tests. */
+static void log_start(const char *reason) {
+    if (!logon) return;
+    char b[1024], exe[480], comm[32];
+    int n = 0;
+    ssize_t r = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    exe[r > 0 ? r : 0] = 0;
+    read_comm(comm, sizeof comm);
+    n = add_str(b, n, "pid="); n = add_dec(b, n, (unsigned long)getpid());
+    n = add_str(b, n, " start patch="); n = add_dec(b, n, (unsigned long)patch_enabled);
+    n = add_str(b, n, " exe="); n = add_str(b, n, exe);
+    n = add_str(b, n, " ppid="); n = add_dec(b, n, (unsigned long)getppid());
+    n = add_str(b, n, " comm="); n = add_str(b, n, comm);
+    n = add_str(b, n, " active="); n = add_dec(b, n, (unsigned long)active);
+    n = add_str(b, n, " reason="); n = add_str(b, n, reason);
+    b[n++] = '\n';
+    logwrite(b, n);
+}
+
 __attribute__((constructor)) static void init(void) {
     (void)pthread_atfork(NULL, NULL, reset_after_fork);
     resolve();
@@ -1127,16 +1179,21 @@ __attribute__((constructor)) static void init(void) {
     // The early IFUNC resolver can install the handler before this constructor.
     // Always remove it when emulation is disabled, even if HWCAP disagrees with
     // the resolver's view of the CPU features.
+    // Enable logging before any early return so loaded-but-disabled processes
+    // still leave a process-start record.
+    configure_log();
     const char *emu_env = getenv("LSE_EMU");
     if (!emu_env || emu_env[0] != '1') {
         early_disabled = 1;
         disable_early();
+        log_start("disabled-env");
         return;
     }
 
     if (getauxval(AT_HWCAP) & HWCAP_ATOMICS) {
         early_disabled = 1;
         disable_early();
+        log_start("has-atomics");
         return;                                             // CPU has real LSE
     }
 
@@ -1146,7 +1203,10 @@ __attribute__((constructor)) static void init(void) {
                   (early_saved_valid ? (int)(early_previous.f & SA_RESTART) : 0);
     sigemptyset(&sa.sa_mask);
     if (real_sigaction(SIGILL, &sa, NULL) == 0) active = 1;
-    else if (!active) return;
+    else if (!active) {
+        log_start("sigaction-failed");
+        return;
+    }
 
     /* Patching is opt-in. A refused mprotect records a failure and leaves
        the faulting site on the trap path; filters installed after init disable
@@ -1163,19 +1223,7 @@ __attribute__((constructor)) static void init(void) {
             __atomic_store_n(&patch_enabled, 1, __ATOMIC_RELEASE);
     }
 
-    const char *lg = getenv("LSE_EMU_LOG");              // =1 -> /tmp/lse_emu.log, =/path -> that file
-    if (lg && lg[0] && lg[0] != '0') {
-        if (lg[0] == '/') { size_t l = strlen(lg); if (l < sizeof logpath) memcpy(logpath, lg, l + 1); }
-        logon = 1;
-        char b[700], exe[480]; int n = 0;
-        ssize_t r = readlink("/proc/self/exe", exe, sizeof exe - 1);
-        exe[r > 0 ? r : 0] = 0;
-        n = add_str(b, n, "pid="); n = add_dec(b, n, (unsigned long)getpid());
-        n = add_str(b, n, " start patch="); n = add_dec(b, n, (unsigned long)patch_enabled);
-        n = add_str(b, n, " exe="); n = add_str(b, n, exe);
-        b[n++] = '\n';
-        logwrite(b, n);
-    }
+    log_start("enabled");
 }
 
 __attribute__((destructor)) static void fini(void) {
