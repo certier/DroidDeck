@@ -7,6 +7,7 @@ on:
       - 'tools/bionic-runtime/check_armv8_a.py'
       - 'tools/tests/lse_emu*'
       - 'tools/tests/test_lse_emu.py'
+      - 'tools/tests/test_bionic_armv8_a.py'
       - '.github/workflows/lse-emu.yml'
   push:
     branches:
@@ -18,8 +19,10 @@ on:
       - 'b/**'
     paths:
       - 'tools/linuxfs/lse-emu/**'
+      - 'tools/bionic-runtime/check_armv8_a.py'
       - 'tools/tests/lse_emu*'
       - 'tools/tests/test_lse_emu.py'
+      - 'tools/tests/test_bionic_armv8_a.py'
       - '.github/workflows/lse-emu.yml'
   workflow_dispatch:
 
