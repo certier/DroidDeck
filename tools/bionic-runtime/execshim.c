@@ -19,6 +19,7 @@ typedef struct __posix_spawnattr *posix_spawnattr_t;
 typedef struct __posix_spawn_file_actions *posix_spawn_file_actions_t;
 #endif
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -142,12 +143,87 @@ static void *bound(void **slot, const char *name) {
 #define real_spawn ((spawn_fn)bound(&slot_spawn, "posix_spawn"))
 #define real_spawnp ((spawn_fn)bound(&slot_spawnp, "posix_spawnp"))
 
+/* Independent per-process evidence for the Bionic LSE preload. This runs
+   after the libc hooks are bound and records whether the emulator is actually
+   present in this process' maps, not merely requested in LD_PRELOAD. */
+static int maps_have_lse_emu(void) {
+    static const char needle[] = "liblse_emu.so";
+    char data[4096 + sizeof needle - 1];
+    size_t carry = 0;
+    int fd = open("/proc/self/maps", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    int found = 0;
+    for (;;) {
+        ssize_t got = read(fd, data + carry, 4096);
+        if (got <= 0) break;
+        size_t used = carry + (size_t)got;
+        for (size_t i = 0; i + sizeof needle - 1 <= used; i++) {
+            if (memcmp(data + i, needle, sizeof needle - 1) == 0) {
+                found = 1;
+                break;
+            }
+        }
+        if (found) break;
+        carry = used < sizeof needle - 1 ? used : sizeof needle - 1;
+        memmove(data, data + used - carry, carry);
+    }
+    close(fd);
+    return found;
+}
+
+static void log_process_start(void) {
+    const char *requested = getenv("LSE_EMU_LOG");
+    if (!requested || !requested[0] || requested[0] == '0') return;
+
+    char log_path[PATH_MAX] = "/tmp/lse_emu.log";
+    if (requested[0] == '/') {
+        size_t length = strlen(requested);
+        if (length >= sizeof log_path) {
+            static const char message[] = "execshim: LSE_EMU_LOG path exceeds PATH_MAX\n";
+            (void)!write(STDERR_FILENO, message, sizeof message - 1);
+            return;
+        }
+        memcpy(log_path, requested, length + 1);
+    }
+
+    char exe[PATH_MAX] = {0};
+    ssize_t exe_len = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    if (exe_len < 0) exe_len = 0;
+    exe[exe_len] = 0;
+
+    char comm[64] = {0};
+    int comm_fd = open("/proc/self/comm", O_RDONLY | O_CLOEXEC);
+    if (comm_fd >= 0) {
+        ssize_t comm_len = read(comm_fd, comm, sizeof comm - 1);
+        close(comm_fd);
+        if (comm_len > 0) {
+            while (comm_len > 0 && (comm[comm_len - 1] == '\n' || comm[comm_len - 1] == '\r')) comm_len--;
+            comm[comm_len] = 0;
+        }
+    }
+    if (!comm[0]) memcpy(comm, "unknown", sizeof "unknown");
+
+    const char *enabled = getenv("LSE_EMU");
+    char line[PATH_MAX + 256];
+    int length = snprintf(line, sizeof line,
+        "execshim pid=%ld ppid=%ld lse_mapped=%d LSE_EMU=%s comm=%s exe=%s\n",
+        (long)getpid(), (long)getppid(), maps_have_lse_emu(),
+        enabled ? enabled : "unset", comm, exe);
+    if (length <= 0 || (size_t)length >= sizeof line) return;
+
+    int fd = open(log_path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0666);
+    if (fd < 0) return;
+    (void)!write(fd, line, (size_t)length);
+    close(fd);
+}
+
 __attribute__((constructor)) static void bind_libc(void) {
     (void)real_readlink;
     (void)real_realpath;
     (void)real_execve;
     (void)real_spawn;
     (void)real_spawnp;
+    log_process_start();
 }
 
 // The program linker64 runs, when this process is such a start; 0 otherwise.
