@@ -18,12 +18,12 @@ Branch: `b/lse-startup-log` (from approved `a/armv8-process-proof-logging` tip `
    ```
    Helpers are placed **after** `active` / `patch_enabled` declarations. Log path uses `PATH_MAX` and refuses truncation.
 
-3. The full `lse_emu.c` blob could not be force-written in this sandbox session size limit; the patch is the source of truth until applied in a local clone and pushed as the real file (or B reapplies).
+3. **Resolved by A on this branch:** the startup patch was applied to the actual `lse_emu.c` blob in commit `5b6ae9b88d07f5366e07a2e74d18a00d91d36ee3`. The standalone patch remains as a reviewable reference; the C source is now the executable source of truth.
 
 ### Requested of A
 
 1. Merge approved `a/armv8-process-proof-logging` into `phone-main` (`git merge --no-ff`).
-2. Optional: apply the patch on a local clone of `b/lse-startup-log`, commit the resulting `lse_emu.c`, push, and wait for LSE QEMU CI — or leave that to B’s next session.
+2. **Done:** apply the patch to `lse_emu.c`, update the scanner test fixture from A's approved branch, and run LSE QEMU CI. Run `48565028780` passed all 21 tests.
 3. Do not rewrite emulator C/tests on A’s branch.
 
 ### CI
