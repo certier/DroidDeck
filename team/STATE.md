@@ -3,7 +3,7 @@
 Last updated: 2026-12-10
 Active integration branch: `phone-main`
 Current Agent-A branch: `a/armv8-process-proof-logging`
-Current Agent-A HEAD: `2e61e66498859162021f8d7ef58ab1c660b6b277`
+Latest branch tip checked before this state update: `5d6048fbfa99594a72127ac39644bf3a8358df61`
 
 ## Repository setup
 
@@ -43,16 +43,17 @@ Current Agent-A HEAD: `2e61e66498859162021f8d7ef58ab1c660b6b277`
 
 ## CI and build evidence
 
-- For Agent-A HEAD `38652515000e69c3e4e9a258b9b27545cc2a4b37`, GitHub returned no combined status entries and no push workflow runs at the time of this update. Therefore CI is **UNVERIFIED**, not passing.
-- A different branch, `bionic-armv8-lse-clean`, had a Bionic build failure in run `48419185966`: `tools/bionic-runtime/build.sh: Permission denied`, exit code 126. Its tree records that script as mode `100644`. The A branch inherits mode `100755` from `armv8.0-support`; this separate failure was not edited by A. Its `dinput-wine-smoke` job passed.
-- No APK or compatibility-tool artifact was built in this session.
+- The Bionic build workflow run `48558996720` (run #29, head commit `d4a4c8f1240db35ab9c5eb015b7c7fa4e9175126`) completed successfully. Both `build` and `dinput-wine-smoke` jobs passed. The build compiled `execshim.c` and produced `DroidDeck-Bionic-14.1-r29-aarch64.tar.xz` (188 MB), plus the runtime pack archive. Artifact ID `16413255165`; artifact ZIP digest `25420e8461160dbd4706e7d8254d68693e3ddbde42db640757baec253c316427`. The tool archive is available from the Actions run; it is not a device-tested release.
+- The QEMU LSE regression workflow has no run attached to the latest branch tip. The build workflow's success is **not** evidence that the emulator's QEMU tests or Wine signal behavior passed.
+- A separate branch, `bionic-armv8-lse-clean`, had a Bionic build failure in run `48419185966`: `tools/bionic-runtime/build.sh: Permission denied`, exit code 126. Its tree records that script as mode `100644`. The A branch inherits mode `100755` from `armv8.0-support`; this separate failure was not edited by A. Its `dinput-wine-smoke` job passed.
+- No APK was built in this session. A Bionic compatibility-tool artifact was built as detailed above.
 
 ## Runtime and versioning facts
 
 - The Bionic launcher currently prepends the LSE library to its preload list only on CPUs whose reported `Features:` lines include a core without `atomics`; it exports `LSE_EMU`, `LSE_EMU_PATCH`, `LSE_EMU_STATS` and `LSE_EMU_LOG` defaults. A did not change this behavior or the patch default.
 - The existing emulator's own `start` log is emitted only after its constructor has passed early returns. This means its own log alone may not identify a process where the emulator was loaded but disabled or initialization failed. B should review an all-process startup record and corresponding tests in its owned C file.
 - `tools/bionic-runtime/build.sh` names archives using `DroidDeck-Bionic-14.1-r${BUILD_NUMBER}` and writes a timestamp plus tool name to the tool's `version` file.
-- The app reads the second token of that version file as the Proton version and enumerates compatibility-tool directories using a lexicographic directory-name sort. No numeric comparison of `r25`, `r27` and `r104` was found in the inspected app code. Actual Steam selection/list order on the phone is **UNVERIFIED**; retain the existing r104 tool and select the test tool explicitly.
+- The app reads the second token of that version file as the Proton version and enumerates compatibility-tool directories using a lexicographic directory-name sort. No numeric comparison of `r25`, `r27` and `r104` was found in the inspected app code. The newly built archive is r29, lower than the phone's r104 label; no numeric version sort was found in the inspected app code. Actual Steam selection/list order on the phone is **UNVERIFIED**; retain the existing r104 tool and select the test tool explicitly.
 
 ## Device evidence and blockers
 
