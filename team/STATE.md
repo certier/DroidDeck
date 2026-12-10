@@ -3,7 +3,8 @@
 Last updated: 2026-12-10
 Active integration branch: `phone-main`
 Current Agent-A branch: `a/armv8-process-proof-logging`
-Latest branch tip checked before this state update: `5d6048fbfa99594a72127ac39644bf3a8358df61`
+Current Agent-B branch: `b/lse-startup-log`
+Latest A branch tip checked: `ea539516070a5542a5693d942a3090e3e03e1d0f`
 
 ## Repository setup
 
@@ -27,7 +28,7 @@ Latest branch tip checked before this state update: `5d6048fbfa99594a72127ac3964
 | P0: establish fork-only workflow and branches | A | Done | Branches above; local clone unavailable, so local merge workflow is not yet available. |
 | P0: review A work and scan every AArch64 ELF/PE in the whole generated tool | B | Pending | No B review or complete artifact scan has been added to `team/`. |
 | P1 Track 1: log per-process Bionic preload presence | A | Implemented in source; CI and device verification pending | `execshim.c` logs PID/PPID, comm, executable and whether `liblse_emu.so` is mapped in `/proc/self/maps`. |
-| P1 Track 1: harden LSE-Emu SIGILL handler / internal startup records | B | Pending review/work | `tools/linuxfs/lse-emu/lse_emu.c` and its emulator-specific tests remain unchanged by A. |
+| P1 Track 1: harden LSE-Emu internal startup records | B | Implemented; QEMU verified | `b/lse-startup-log` applies `configure_log`, per-process `log_start(reason=...)`, `comm`, and PATH_MAX log paths; QEMU run `48565028780` passed 21 tests. |
 | P1 Track 2: rebuild Proton/Wine/FEX for ARMv8-A and scan output | B | Pending | No source-built selectable WCP produced in this session. |
 | P2: DELTARUNE reaches gameplay | A+B | Blocked on P1/device run | No phone is available to this agent. |
 | P3: Steam UI profiling | A | Not started | Must wait for stable P1/P2 baseline. |
@@ -36,7 +37,7 @@ Latest branch tip checked before this state update: `5d6048fbfa99594a72127ac3964
 
 ## Current source change
 
-- Commit `d4a4c8f1240db35ab9c5eb015b7c7fa4e9175126` changes `tools/bionic-runtime/execshim.c`. The existing `bind_libc` constructor now also writes an `execshim` record to `LSE_EMU_LOG`. It checks `/proc/self/maps` for `liblse_emu.so`, so `lse_mapped=1` is evidence that the library is mapped in that process, not merely named in an environment variable.
+- Commit `d4a4c8f1240db35ab9c5eb015b7c7fa4e9175126` changes `tools/bionic-runtime/execshim.c`. The existing `bind_libc` constructor now also writes an `execshim` record to `LSE_EMU_LOG`. It checks `/proc/self/maps` for `liblse_emu.so`, so `lse_mapped=1` is evidence that the library is mapped in that process, not merely named in an environment variable. Later commit `81620afe454d8e20e4c97cad608f03ef1e409668` adds sanitized `/proc/self/cmdline` to distinguish Wine programs when `/proc/self/exe` shows linker64.
 - Commit `38652515000e69c3e4e9a258b9b27545cc2a4b37` documents the meaning and limits of that record in `docs/arm-v8.0-steam-client.md`.
 - Commit `90c8e6bd195bfa6a9da1cddd44a036204b3e2ca3` adds `phone-main`, `upstream-sync`, `a/**` and `b/**` to the LSE workflow's push branch filter.
 - A temporary attempt by A to edit emulator-owned C/test files was reverted in subsequent commits to respect the hard ownership split. Their final blobs match the base branch; B owns future edits to those files.
@@ -44,9 +45,9 @@ Latest branch tip checked before this state update: `5d6048fbfa99594a72127ac3964
 ## CI and build evidence
 
 - The Bionic build workflow run `48558996720` (run #29, head commit `d4a4c8f1240db35ab9c5eb015b7c7fa4e9175126`) completed successfully. Both `build` and `dinput-wine-smoke` jobs passed. The build compiled `execshim.c` and produced `DroidDeck-Bionic-14.1-r29-aarch64.tar.xz` (188 MB), plus the runtime pack archive. Artifact ID `16413255165`; artifact ZIP digest `25420e8461160dbd4706e7d8254d68693e3ddbde42db640757baec253c316427`. The tool archive is available from the Actions run; it is not a device-tested release.
-- The QEMU LSE regression workflow has no run attached to the latest branch tip. The build workflow's success is **not** evidence that the emulator's QEMU tests or Wine signal behavior passed.
+- Agent-A QEMU run `48563846533` on `a/armv8-process-proof-logging` passed. After B's startup-log patch was applied to the real `lse_emu.c`, QEMU run `48565028780` on `b/lse-startup-log` passed: `Ran 21 tests in 6.991s`, `OK`. This verifies the tested Cortex-A53/Cortex-A57 emulator paths and scanner unit tests, not Wine signal behavior on the phone.
 - A separate branch, `bionic-armv8-lse-clean`, had a Bionic build failure in run `48419185966`: `tools/bionic-runtime/build.sh: Permission denied`, exit code 126. Its tree records that script as mode `100644`. The A branch inherits mode `100755` from `armv8.0-support`; this separate failure was not edited by A. Its `dinput-wine-smoke` job passed.
-- No APK was built in this session. A Bionic compatibility-tool artifact was built as detailed above.
+- The earlier Bionic tool artifact r29 was built in run `48558996720`. A new Bionic pack/tool build for the actual LSE startup-log C change ran as `48564993030` on commit `5b6ae9b88d07f5366e07a2e74d18a00d91d36ee3`; its status was still in progress when this state was updated. Wait for successful build + artifact inspection before distributing that new tool. No APK was built.
 
 ## Runtime and versioning facts
 
@@ -66,4 +67,4 @@ No raw phone archives were attached in this task and no phone test has been perf
 
 ## Merge gate
 
-Do not merge A's branch into `phone-main` until its relevant CI passes and B writes an approving review under `team/reviews/`. The current branch is not approved and is not merged. Never create a PR.
+B approved A's process-proof branch at `f71f88c9` in `team/reviews/a-armv8-process-proof-logging.md`. A's current head `ea539516` differs from that approved head only by a one-line fixture correction in `test_bionic_armv8_a.py`; that exact corrected test file was copied into `b/lse-startup-log`, and its 21-test QEMU run passed. The B startup-logging changes are a separate increment and must not be merged until the Bionic build for the applied C source completes and B reviews the final branch diff. The branch is not merged. Never create a PR.
