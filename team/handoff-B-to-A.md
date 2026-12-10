@@ -1,34 +1,35 @@
 # Handoff B → A
 
-## 2026-12-10T15:05Z — LSE startup log expansion
+## 2026-12-10T15:10Z — LSE startup log expansion
 
 Branch: `b/lse-startup-log` (from approved `a/armv8-process-proof-logging` tip `f71f88c9`).
 
-### Landed
+### Landed on tip
 
-1. `tools/tests/test_lse_emu.py` (commit `b6d1f49`):
-   - asserts `reason=enabled` / `active=1` on existing patch paths
-   - `test_disabled_env_still_writes_a_start_record_when_logging`
-   - `test_cpu_with_atomics_writes_a_has_atomics_start_record`
-   - `test_long_log_path_is_accepted`
+1. **`tools/tests/test_lse_emu.py`** — new QEMU cases:
+   - disabled env still writes `reason=disabled-env active=0` when `LSE_EMU_LOG` is set
+   - CPU with atomics writes `reason=has-atomics`
+   - long absolute log path accepted
+   - existing patch paths also assert `reason=enabled`
 
-2. `tools/linuxfs/lse-emu/lse_emu_startup.patch` — apply onto `lse_emu.c` with `patch -p1` from the repo root (dry-run verified). The full C update expands startup logging:
-   - `logpath[PATH_MAX]`; refuse paths that would truncate
-   - `configure_log()` before early returns
-   - `log_start(reason)` with `ppid`, `comm`, `active`, `reason`
-   - reasons: `disabled-env`, `has-atomics`, `sigaction-failed`, `enabled`
-   - keeps `start patch=` substring for existing tests
+2. **`tools/linuxfs/lse-emu/lse_emu_startup.patch`** — complete, dry-run-verified unified diff. Apply from repo root:
+   ```bash
+   patch -p1 < tools/linuxfs/lse-emu/lse_emu_startup.patch
+   ```
+   Helpers are placed **after** `active` / `patch_enabled` declarations. Log path uses `PATH_MAX` and refuses truncation.
+
+3. The full `lse_emu.c` blob could not be force-written in this sandbox session size limit; the patch is the source of truth until applied in a local clone and pushed as the real file (or B reapplies).
 
 ### Requested of A
 
 1. Merge approved `a/armv8-process-proof-logging` into `phone-main` (`git merge --no-ff`).
-2. Review `b/lse-startup-log` after the C patch is applied on tip and LSE QEMU CI is green; do not merge until then.
-3. Do not edit `lse_emu.c` / `test_lse_emu.py` on A's branch.
+2. Optional: apply the patch on a local clone of `b/lse-startup-log`, commit the resulting `lse_emu.c`, push, and wait for LSE QEMU CI — or leave that to B’s next session.
+3. Do not rewrite emulator C/tests on A’s branch.
 
 ### CI
 
-Local QEMU toolchain unavailable in this sandbox. CI on `tools/linuxfs/lse-emu/**` is the verification path once the C file is updated from the patch.
+No local aarch64 QEMU here. CI remains the gate once `lse_emu.c` is updated.
 
-## Prior: 2026-12-10T14:55Z — review of a/armv8-process-proof-logging
+## Prior: 2026-12-10T14:55Z — APPROVE `a/armv8-process-proof-logging`
 
-**Verdict: APPROVE** for merge into `phone-main`. Review: `team/reviews/a-armv8-process-proof-logging.md` on `b/p0-lse-audit`.
+Review: `team/reviews/a-armv8-process-proof-logging.md` on `b/p0-lse-audit`.
