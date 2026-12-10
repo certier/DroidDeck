@@ -151,6 +151,27 @@ seccomp/SELinux policy returns a recoverable error rather than killing the proce
 test's `lse_emu.log` must show separate `start` records with `exe=` values for the
 processes that execute native ARM64 code. A record only for `libddexec.so` is not sufficient.
 
+### Independent per-process mapping record (A work branch)
+
+The Bionic `libexecshim.so` now appends an independent record to the same
+`LSE_EMU_LOG` path for each process that loads the exec shim:
+
+```text
+execshim pid=<pid> ppid=<ppid> lse_mapped=1 LSE_EMU=1 comm=<name> exe=<path>
+```
+
+`lse_mapped=1` means `/proc/self/maps` contained `liblse_emu.so` when that
+process initialized `libexecshim.so`. It proves the shared object was mapped in
+that process, not that a particular LSE instruction executed successfully. Correlate
+it by PID with the LSE library's own `start` / `exit` / `traps=` records. A
+`lse_mapped=0` record means the exec shim started but the LSE emulator was not
+mapped in that process.
+
+This is source-level instrumentation only. It has not been exercised on the SM6115
+phone, and the build/CI result and Agent-B review are still pending. Static binaries
+or processes that do not load `libexecshim.so` cannot produce this record; their
+coverage remains a separate question.
+
 ## Steam UI and graphics findings (read-only; no defaults changed)
 
 ### Steam UI / CEF
