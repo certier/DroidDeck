@@ -78,15 +78,15 @@ class LseEmuTest(unittest.TestCase):
         contents = log.read_text()
         starts = [line for line in contents.splitlines() if " start patch=" in line]
         self.assertEqual(len(starts), 2, contents)
-        pids = [re.search(r"\\bpid=(\\d+)", line).group(1) for line in starts]
+        pids = [re.search(r"\bpid=(\d+)", line).group(1) for line in starts]
         self.assertEqual(len(set(pids)), 2, contents)
         for line in starts:
-            self.assertRegex(line, r"\\bppid=\\d+")
+            self.assertRegex(line, r"\bppid=\d+")
             self.assertIn("active=1", line)
             self.assertIn("enabled=1", line)
             self.assertIn("hwcap_atomics=0", line)
             self.assertIn("state=active", line)
-            self.assertRegex(line, r"\\bcomm=\\S+")
+            self.assertRegex(line, r"\bcomm=\S+")
             self.assertIn("exe=", line)
 
     def test_disabled_preload_still_records_each_exec_process(self):
