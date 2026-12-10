@@ -46,6 +46,13 @@ class Armv8BaselineOpcodeTest(unittest.TestCase):
             self.assertFalse(is_aarch64_module(amd64))
             self.assertTrue(is_aarch64_module(arm64))
 
+    def test_arm64ec_and_arm64x_pe_are_not_treated_as_pure_arm64(self):
+        with tempfile.TemporaryDirectory() as directory:
+            arm64ec = self.make_pe(Path(directory) / "arm64ec.dll", 0xA641)
+            arm64x = self.make_pe(Path(directory) / "arm64x.dll", 0xA64E)
+            self.assertFalse(is_aarch64_module(arm64ec))
+            self.assertFalse(is_aarch64_module(arm64x))
+
     def test_run_objdump_skips_amd64_pe_before_trusting_llvm_label(self):
         # llvm-objdump 17 can label this class of 0x8664 hybrid PE as
         # architecture:aarch64 due to ARM64EC metadata. Never invoke it.
