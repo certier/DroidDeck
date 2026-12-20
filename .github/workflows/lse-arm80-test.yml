@@ -53,7 +53,20 @@ jobs:
       - name: Run lse-aot AOT rewrite tests under QEMU (cortex-a57)
         env:
           CI: '1'
-        run: python3 -m unittest -v tools/tests/test_lse_aot.py
+        run: |
+          set +e
+          python3 -m unittest -v tools/tests/test_lse_aot.py
+          rc=$?
+          if [ "$rc" != 0 ]; then
+            echo "=== DIAG ==="
+            mkdir -p /tmp/lse-diag
+            aarch64-linux-gnu-gcc -O1 -march=armv8.1-a -pthread tools/tests/lse_emu_test.c -o /tmp/lse-diag/orig
+            out/host/lse-aot /tmp/lse-diag/orig /tmp/lse-diag/aot
+            echo "--- ORIG PHDRS ---"; readelf -hlW /tmp/lse-diag/orig
+            echo "--- AOT PHDRS ---"; readelf -hlW /tmp/lse-diag/aot
+            echo "--- RUN ---"; qemu-aarch64 -cpu cortex-a57 -L /usr/aarch64-linux-gnu -E LD_DEBUG=all /tmp/lse-diag/aot 1 2>&1 | head -n 40
+            exit "$rc"
+          fi
 
       - name: Check authorship rules
         run: python3 tools/release/check_authorship.py HEAD
