@@ -585,11 +585,17 @@ int main(int argc, char **argv) {
         }
         if ((seg_align & (seg_align - 1)) != 0) seg_align = MIN_SEG_ALIGN;
 
-        uint16_t new_phnum = (uint16_t)(eh->e_phnum + 1);
-        size_t phdrs_bytes = (size_t)new_phnum * sizeof(Elf64_Phdr);
-        uint64_t stub_rel_off = align_up(phdrs_bytes, 16);
-        uint64_t new_seg_off = align_up(len, seg_align);
-        uint64_t new_seg_vaddr = align_up(max_end, seg_align);
+        int note_idx = -1;
+        for (uint16_t pi = 0; pi < eh->e_phnum; pi++) {
+            if (old_ph[pi].p_type == PT_NOTE) { note_idx = (int)pi; break; }
+        }
+
+        bool reuse_note = (note_idx >= 0);
+        uint16_t new_phnum = reuse_note ? eh->e_phnum : (uint16_t)(eh->e_phnum + 1);
+        size_t phdrs_bytes = reuse_note ? 0 : (size_t)new_phnum * sizeof(Elf64_Phdr);
+        uint64_t stub_rel_off = reuse_note ? 0 : align_up(phdrs_bytes, 16);
+        uint64_t new_seg_off = align_up(len > max_end ? len : max_end, seg_align);
+        uint64_t new_seg_vaddr = new_seg_off;
         uint64_t stub_base_vaddr = new_seg_vaddr + stub_rel_off;
 
         size_t max_stub_bytes = need_stubs * MAX_STUB_WORDS * 4ULL;
@@ -629,30 +635,37 @@ int main(int argc, char **argv) {
         }
 
         extra_len = (size_t)cur;
-        Elf64_Phdr *new_ph = (Elf64_Phdr *)extra;
-        memcpy(new_ph, old_ph, (size_t)eh->e_phnum * sizeof(Elf64_Phdr));
-        for (uint16_t pi = 0; pi < eh->e_phnum; pi++) {
-            if (new_ph[pi].p_type == PT_PHDR) {
-                new_ph[pi].p_offset = new_seg_off;
-                new_ph[pi].p_vaddr  = new_seg_vaddr;
-                new_ph[pi].p_paddr  = new_seg_vaddr;
-                new_ph[pi].p_filesz = phdrs_bytes;
-                new_ph[pi].p_memsz  = phdrs_bytes;
-            }
-        }
-        Elf64_Phdr *seg = &new_ph[eh->e_phnum];
-        seg->p_type   = PT_LOAD;
-        seg->p_flags  = PF_R | PF_X;
-        seg->p_offset = new_seg_off;
-        seg->p_vaddr  = new_seg_vaddr;
-        seg->p_paddr  = new_seg_vaddr;
-        seg->p_filesz = extra_len;
-        seg->p_memsz  = extra_len;
-        seg->p_align  = seg_align;
+        Elf64_Phdr seg = {0};
+        seg.p_type   = PT_LOAD;
+        seg.p_flags  = PF_R | PF_X;
+        seg.p_offset = new_seg_off;
+        seg.p_vaddr  = new_seg_vaddr;
+        seg.p_paddr  = new_seg_vaddr;
+        seg.p_filesz = extra_len;
+        seg.p_memsz  = extra_len;
+        seg.p_align  = seg_align;
 
-        Elf64_Ehdr *weh = (Elf64_Ehdr *)buf;
-        weh->e_phoff = new_seg_off;
-        weh->e_phnum = new_phnum;
+        if (reuse_note) {
+            // Reusing the PT_NOTE slot keeps e_phoff and PT_PHDR untouched inside PT_LOAD[0].
+            Elf64_Phdr *wph = (Elf64_Phdr *)(buf + eh->e_phoff);
+            wph[note_idx] = seg;
+        } else {
+            Elf64_Phdr *new_ph = (Elf64_Phdr *)extra;
+            memcpy(new_ph, old_ph, (size_t)eh->e_phnum * sizeof(Elf64_Phdr));
+            for (uint16_t pi = 0; pi < eh->e_phnum; pi++) {
+                if (new_ph[pi].p_type == PT_PHDR) {
+                    new_ph[pi].p_offset = new_seg_off;
+                    new_ph[pi].p_vaddr  = new_seg_vaddr;
+                    new_ph[pi].p_paddr  = new_seg_vaddr;
+                    new_ph[pi].p_filesz = phdrs_bytes;
+                    new_ph[pi].p_memsz  = phdrs_bytes;
+                }
+            }
+            new_ph[eh->e_phnum] = seg;
+            Elf64_Ehdr *weh = (Elf64_Ehdr *)buf;
+            weh->e_phoff = new_seg_off;
+            weh->e_phnum = new_phnum;
+        }
         extra_off = (size_t)new_seg_off;
         (void)stub_base_vaddr;
     }
