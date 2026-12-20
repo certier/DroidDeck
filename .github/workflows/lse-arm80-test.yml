@@ -1,0 +1,70 @@
+name: ARMv8.0 LSE Tests and Artifacts
+
+on:
+  push:
+    branches: [ main, 'feat/**' ]
+    paths:
+      - 'tools/linuxfs/lse-emu/**'
+      - 'tools/linuxfs/lse-aot/**'
+      - 'tools/tests/lse_emu*'
+      - 'tools/tests/test_lse_*.py'
+      - '.github/workflows/lse-arm80-test.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'tools/linuxfs/lse-emu/**'
+      - 'tools/linuxfs/lse-aot/**'
+      - 'tools/tests/lse_emu*'
+      - 'tools/tests/test_lse_*.py'
+      - '.github/workflows/lse-arm80-test.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lse-arm80:
+    name: Build & test ARMv8.0 LSE tools (QEMU Cortex-A57)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ARM64 cross-toolchain and QEMU
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-aarch64-linux-gnu libc6-dev-arm64-cross qemu-user python3 binutils
+
+      - name: Build liblse_emu.so and lse-aot
+        run: |
+          set -euo pipefail
+          mkdir -p out/host
+          bash tools/linuxfs/lse-emu/build.sh out
+          bash tools/linuxfs/lse-aot/build.sh out
+          bash tools/linuxfs/lse-aot/build.sh --host out/host/lse-aot
+          install -m755 tools/linuxfs/lse-aot/droiddeck-lse-aot out/usr/local/bin/droiddeck-lse-aot
+
+      - name: Run liblse_emu tests under QEMU (cortex-a57 & neoverse-n1)
+        env:
+          CI: '1'
+        run: python3 -m unittest -v tools/tests/test_lse_emu.py
+
+      - name: Run lse-aot AOT rewrite tests under QEMU (cortex-a57)
+        env:
+          CI: '1'
+        run: python3 -m unittest -v tools/tests/test_lse_aot.py
+
+      - name: Check authorship rules
+        run: python3 tools/release/check_authorship.py HEAD
+
+      - name: Upload ARMv8.0 LSE artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: droiddeck-lse-arm80
+          path: |
+            out/usr/local/lib/droiddeck-lse/liblse_emu.so
+            out/usr/local/bin/lse-aot
+            out/usr/local/bin/droiddeck-lse-aot
+            out/host/lse-aot
+          retention-days: 30

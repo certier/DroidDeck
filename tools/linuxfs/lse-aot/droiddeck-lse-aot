@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Content-addressed wrapper that rewrites ARMv8.1 LSE binaries into a cache
+# directory on ARMv8.0-A CPUs while leaving original files untouched.
+if [ "$#" -lt 1 ]; then
+  echo "Usage: droiddeck-lse-aot <binary> [args...]" >&2
+  exit 2
+fi
+bin=$1
+shift
+
+if grep -qsE '^Features[[:space:]]*:.*\batomics\b' /proc/cpuinfo; then
+  exec "$bin" "$@"
+fi
+if [ "${LSE_AOT:-0}" != "1" ] || ! command -v lse-aot >/dev/null 2>&1; then
+  exec "$bin" "$@"
+fi
+
+cache_dir="${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/droiddeck-lse-aot"
+mkdir -p "$cache_dir"
+key=$(sha256sum "$bin" | cut -d' ' -f1)
+cached="$cache_dir/$key"
+if [ ! -x "$cached" ]; then
+  if ! lse-aot "$bin" "$cached"; then
+    rm -f "$cached"
+    exec "$bin" "$@"
+  fi
+fi
+exec "$cached" "$@"

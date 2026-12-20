@@ -223,13 +223,18 @@ static int gen_casp(uint32_t *w, uintptr_t stub, uintptr_t ret, unsigned sz,
     W(STXP | (t2 << 16) | (rel << 15) | (t1 << 10) | (rn << 5) | t0);       // mismatch: store the loaded pair back, which validates it
     W(0x14000002u);                                                         // b check (+2)
     W(STXP | (t2 << 16) | (rel << 15) | ((rt + 1) << 10) | (rn << 5) | rt); // match: stxp/stlxp w(t2),rt,rt+1,[rn]
-    W(0x35000000u | (((unsigned)(loop - n) & 0x7FFFF) << 5) | t2);          // check: cbnz w(t2), loop
+    int retry_br = n;
+    W(0x35000000u | (1u << 5) | t2);                                        // check: cbnz w(t2), retry
     W(MOVX(rs, t0));
     W(MOVX(rs + 1, t1));
     W(0xA9410000u | (t3 << 10) | (31u << 5) | t2);                          // ldp t2,t3,[sp,#16]
     W(LDP2(t0, t1));
     { int64_t off = (int64_t)ret - (int64_t)(stub + 4 * (uintptr_t)n);
       W(0x14000000u | (((uint32_t)(off >> 2)) & 0x03FFFFFFu)); }
+    int retry_lbl = n;
+    w[retry_br] = 0x35000000u | (((unsigned)(retry_lbl - retry_br) & 0x7FFFF) << 5) | t2;
+    W(0xD503203Fu);                                                         // yield on contended retry
+    W(0x14000000u | (((uint32_t)(loop - n)) & 0x03FFFFFFu));
     return n;
 }
 
@@ -278,7 +283,7 @@ static int gen(uint32_t *w, uintptr_t stub, uintptr_t ret, uint32_t i) {
     W(ldx(size, acq, t0, rn));                           // t0 = old
     if (kind == 1) {
         W(stx(size, rel, t2, rs, rn));
-        W(0x35000000u | (((unsigned)(loop - n) & 0x7FFFF) << 5) | t2);
+        W(0x35000000u | (1u << 5) | t2);                 // cbnz w(t2), retry (+4? patched below)
     } else if (kind == 4) {                              // LDSMAX/LDSMIN/LDUMAX/LDUMIN
         static const unsigned cc[4] = { 0xC /*gt*/, 0xB /*lt*/, 0x8 /*hi*/, 0x3 /*lo*/ };
         unsigned sgn = !(op & 2), sf = (size == 3), cmpn = t0;
@@ -292,11 +297,11 @@ static int gen(uint32_t *w, uintptr_t stub, uintptr_t ret, uint32_t i) {
             W((sf ? 0xEB00001Fu : 0x6B00001Fu) | (rs << 16) | (t0 << 5));
         W((sf ? 0x9A800000u : 0x1A800000u) | (rs << 16) | (cc[op - 4] << 12) | (t0 << 5) | t1);   // csel t1,t0,rs,cond
         W(stx(size, rel, t2, t1, rn));
-        W(0x35000000u | (((unsigned)(loop - n) & 0x7FFFF) << 5) | t2);
+        W(0x35000000u | (1u << 5) | t2);
     } else if (kind == 0) {
         W(alu(op, t1, t0, rs));                          // t1 = new
         W(stx(size, rel, t2, t1, rn));
-        W(0x35000000u | (((unsigned)(loop - n) & 0x7FFFF) << 5) | t2);
+        W(0x35000000u | (1u << 5) | t2);
     } else {
         if (size == 3)      W(0xCA000000u | (rs << 16) | (t0 << 5) | t1);
         else if (size == 2) W(0x4A000000u | (rs << 16) | (t0 << 5) | t1);   // 32-bit eor
@@ -306,9 +311,10 @@ static int gen(uint32_t *w, uintptr_t stub, uintptr_t ret, uint32_t i) {
         }
         W(0xB5000000u | (3u << 5) | t1);                 // cbnz t1, fail (+3)
         W(stx(size, rel, t2, rt, rn));
-        W(0x35000000u | (((unsigned)(loop - n) & 0x7FFFF) << 5) | t2);
+        W(0x35000000u | (1u << 5) | t2);
         W(0xD5033F5Fu);                                  // fail: clrex
     }
+    int retry_br = n - (kind == 2 ? 2 : 1);
     if (kind == 2) { if (rs != 31) W(MOVX(rs, t0)); }
     else if (rt != 31) W(MOVX(rt, t0));
     if (kind == 4) {
@@ -319,13 +325,18 @@ static int gen(uint32_t *w, uintptr_t stub, uintptr_t ret, uint32_t i) {
     W(LDP2(t0, t1));
     { int64_t off = (int64_t)ret - (int64_t)(stub + 4 * (uintptr_t)n);
       W(0x14000000u | (((uint32_t)(off >> 2)) & 0x03FFFFFFu)); }
+    int retry_lbl = n;
+    w[retry_br] = 0x35000000u | (((unsigned)(retry_lbl - retry_br) & 0x7FFFF) << 5) | t2;
+    W(0xD503203Fu);                                      // yield on contended retry
+    W(0x14000000u | (((uint32_t)(loop - n)) & 0x03FFFFFFu));
     return n;
 }
 
 /* ---- stub arenas (must sit within +-128 MiB of the patched code) ---- */
 
-#define ARENA_SZ   0x10000
-#define SLOT       68
+#define ARENA_SZ       0x10000
+#define MAX_STUB_WORDS 24
+#define SLOT           (MAX_STUB_WORDS * 4)
 #define MAX_ARENAS 256
 #define REACH      0x7000000          // 112 MiB, safely inside the 128 MiB branch range
 #define MAX_MAPS 4096
@@ -543,7 +554,7 @@ static int add_dec(char *b, int n, unsigned long v);
 
 static volatile int logon;
 static char logpath[200] = "/tmp/lse_emu.log";
-static unsigned long st_traps, st_patched, st_failed;
+static unsigned long st_traps, st_patched, st_in_place, st_failed;
 
 static void logwrite(const char *b, int n) {            // raw syscalls, O_APPEND: safe from the handler
     long fd = sc(SYS_openat, -100, (long)logpath, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0666, 0, 0);
@@ -587,6 +598,7 @@ static void logstats(const char *tag) {
     n = add_str(b, n, " ");    n = add_str(b, n, tag);
     n = add_str(b, n, " traps=");   n = add_dec(b, n, st_traps);
     n = add_str(b, n, " patched="); n = add_dec(b, n, st_patched);
+    n = add_str(b, n, " in_place="); n = add_dec(b, n, st_in_place);
     n = add_str(b, n, " failed=");  n = add_dec(b, n, st_failed);
     n = add_str(b, n, " arenas=");  n = add_dec(b, n, (unsigned long)narena);
     b[n++] = '\n';
@@ -627,14 +639,15 @@ static int patch_word(uintptr_t pc, uint32_t v) {
 }
 
 static void try_patch(uintptr_t pc, uint32_t insn) {
-    uint32_t w[17];
+    uint32_t w[MAX_STUB_WORDS];
     if (__atomic_load_n(&seccomp_filter_installed, __ATOMIC_ACQUIRE) ||
         !__atomic_load_n(&patch_enabled, __ATOMIC_ACQUIRE)) return;
     if (bad[(pc >> 2) & 255] == pc) return;
-    if (!gen(w, 0, 0, insn)) { logsite("unsupported-form", pc, insn); return; }   // not a patchable form
+    int is_ldapr = ((insn & 0x3FFFFC00u) == 0x38BFC000u);
+    if (!is_ldapr && !gen(w, 0, 0, insn)) { logsite("unsupported-form", pc, insn); return; }   // not a patchable form
     // The remaining generated atomic stubs save scratch registers on the guest
     // stack. Keep them on the trap path: a later caller may have no stack headroom.
-    if ((insn & 0x3FFFFC00u) != 0x38BFC000u) return;
+    if (!is_ldapr) return;
 
     if (patching) return;
     /* Mark this thread before touching the lock: the lock operation itself
@@ -655,20 +668,24 @@ static void try_patch(uintptr_t pc, uint32_t insn) {
         goto out;
     }
     if (*(volatile uint32_t *)pc != insn) goto out;
-    uintptr_t slot = alloc_slot(pc);
-    if (!slot) { logsite("no-arena", pc, insn); bad[(pc >> 2) & 255] = pc; st_failed++; goto out; }
-    int n = gen(w, slot, pc + 4, insn);
-
-    for (int k = 0; k < n; k++) ((volatile uint32_t *)slot)[k] = w[k];
-    __builtin___clear_cache((char *)slot, (char *)slot + 4 * n);
-
-    long off = (long)slot - (long)pc;
-    uint32_t b = 0x14000000u | (((uint32_t)(off >> 2)) & 0x03FFFFFFu);
+    uint32_t replacement;
+    if (is_ldapr) {
+        // LDAPR[B|H] maps 1:1 to stronger LDAR[B|H] in place: no stub arena, branch, or isb.
+        replacement = (insn & 0xC0000000u) | 0x08DFFC00u | (insn & 0x3FFu);
+    } else {
+        uintptr_t slot = alloc_slot(pc);
+        if (!slot) { logsite("no-arena", pc, insn); bad[(pc >> 2) & 255] = pc; st_failed++; goto out; }
+        int n = gen(w, slot, pc + 4, insn);
+        for (int k = 0; k < n; k++) ((volatile uint32_t *)slot)[k] = w[k];
+        __builtin___clear_cache((char *)slot, (char *)slot + 4 * n);
+        long off = (long)slot - (long)pc;
+        replacement = 0x14000000u | (((uint32_t)(off >> 2)) & 0x03FFFFFFu);
+    }
     if (!read_ranges(recorded, pc) || *(volatile uint32_t *)pc != insn) {
         bad[(pc >> 2) & 255] = pc;
         goto out;
     }
-    int patch_result = patch_word(pc, b);
+    int patch_result = patch_word(pc, replacement);
     if (patch_result) {
         logsite(patch_result == -2 ? "rx-restore-failed" : "mprotect-failed", pc, insn);
         bad[(pc >> 2) & 255] = pc; st_failed++;
@@ -677,6 +694,7 @@ static void try_patch(uintptr_t pc, uint32_t insn) {
         goto out;
     }
     st_patched++;
+    if (is_ldapr) st_in_place++;
     logsite("patched", pc, insn);
 out:
     unlock();
@@ -996,6 +1014,7 @@ static void on_sigill(int sig, siginfo_t *si, void *ctx) {
         intptr_t off = ((int32_t)(insn << 6)) >> 4;
         if (in_arena(pc + off)) return;                  // just re-execute the new branch
     }
+    if ((insn & 0x3FFFFC00u) == 0x08DFFC00u) return;     // another thread lowered LDAPR to LDAR in place
 
     if (emulate(uc, insn)) {
         uc->uc_mcontext.pc = pc + 4;
@@ -1178,7 +1197,9 @@ __attribute__((destructor)) static void fini(void) {
     n = add_str(b, n, "lse_emu: pid=");   n = add_dec(b, n, (unsigned long)getpid());
     n = add_str(b, n, " traps=");         n = add_dec(b, n, st_traps);
     n = add_str(b, n, " patched=");       n = add_dec(b, n, st_patched);
+    n = add_str(b, n, " in_place=");      n = add_dec(b, n, st_in_place);
     n = add_str(b, n, " failed=");        n = add_dec(b, n, st_failed);
+    n = add_str(b, n, " arenas=");        n = add_dec(b, n, (unsigned long)narena);
     b[n++] = '\n';
     (void)!write(2, b, n);
 }
