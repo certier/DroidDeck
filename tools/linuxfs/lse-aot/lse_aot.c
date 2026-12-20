@@ -26,7 +26,7 @@
 #define LDR_SP(r, off)     (0xF9400000u | (((uint32_t)((off) / 8)) << 10) | (31u << 5) | (r))
 #define ADD_SP(d, imm)     (0x91000000u | (((uint32_t)(imm)) << 10) | (31u << 5) | (d))
 #define MOVX(d, m)         (0xAA0003E0u | ((m) << 16) | (d))
-#define W(x)               do { w[n++] = (x); } while (0)
+#define W(x)               do { uint32_t _v = (x); w[n++] = _v; } while (0)
 
 static uint64_t align_up(uint64_t v, uint64_t a) {
     return (v + (a - 1)) & ~(a - 1);
